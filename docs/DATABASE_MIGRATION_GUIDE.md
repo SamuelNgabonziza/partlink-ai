@@ -50,3 +50,20 @@ The CLI must have an authorized, project-scoped management session. Stop after t
 After application, compare the recorded migration versions and inspect the expected relations, grants and policies. Confirm the public release table is empty and browser-facing reads deny private data. If the dry run or the read-only baseline differs, stop before applying. Full local Supabase gateway and Auth verification is still required before approving hosted application.
 
 If a migration errors, stop and inspect its transaction and migration history before retrying. A rolled-back migration should be absent from history. Preserve any completed versions and ship a forward corrective migration if schema changes have already been applied. For a bad catalogue publication, retire the active release in a trusted transaction and publish a reviewed successor. Maintain the original revision and its evidence trail. Do not reset the hosted project or rewrite applied files.
+
+
+## Full-stack authorization verification
+
+Use a fresh test-only stack with email confirmation disabled, as in the local project configuration. Run the SQL suite as described above. Then set the following process-local variables and run the loopback HTTP test:
+
+~~~powershell
+$env:PARTLINK_SUPABASE_BIN = '<absolute path to the Supabase executable>'
+$env:PARTLINK_LOCAL_API_KEY = '<publishable or legacy anon key reported by the local stack>'
+node scripts/verify-supabase-local.mjs
+~~~
+
+The script calls only 127.0.0.1:54321, refuses redirects, uses the CLI's local default for fixture SQL, and requires an initially empty approved projection. It registers synthetic users, establishes real sessions, and checks authorization through the Data API. It writes results under the ignored artifacts/phase5b-verification directory. The synthetic accounts, private evidence and test release persist in the disposable test stack. Reset that stack locally before repeating. Use Mailpit with email confirmation enabled for a separate email-delivery and confirmation test.
+
+For the hosted dry run, use the direct project reference on an IPv6-capable network or the dashboard's IPv4 Session Pooler via CLI 3.4.0. Keep the connection URL in an approved credential store and out of logs. Review the three pending versions and keep seed data excluded. A read-only MCP comparison can assess expected pending versions when a CLI connection is unavailable.
+
+A separately approved hosted development test can verify login, session refresh and Data API isolation with synthetic Auth users provisioned through the Auth admin dashboard. Keep public signup and email delivery tests on a disposable stack with Mailpit. Run ordinary Data API requests with the publishable key and user tokens, scope test data to those users, and review cleanup by test account ID. Retain hosted migration history if this project is approved as the development target.

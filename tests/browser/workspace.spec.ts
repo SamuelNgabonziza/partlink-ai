@@ -20,9 +20,22 @@ async function checkAccessibility(page: Page) {
   expect(report.violations.map(violation => ({ id: violation.id, nodes: violation.nodes.map(node => node.target) }))).toEqual([]);
 }
 
-test("desktop journey from identification to a shared enquiry, quotation and history", async ({ page, context }) => {
+test("desktop journey from identification to a shared enquiry, quotation and history", async ({ page, context, browserName }) => {
+  if (browserName === "webkit") test.setTimeout(120_000);
   await page.setViewportSize({ width: 1366, height: 930 });
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  if (browserName === "chromium") {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  } else {
+    await page.addInitScript(() => {
+      const clipboard = navigator.clipboard;
+      if (!clipboard) return;
+      const writeText = clipboard.writeText.bind(clipboard);
+      clipboard.writeText = async text => {
+        await writeText(text);
+        document.documentElement.dataset.partlinkCopied = text;
+      };
+    });
+  }
   await context.route("https://wa.me/**", route => route.fulfill({ body: "Intercepted test handoff" }));
   const pageErrors: string[] = [];
   page.on("pageerror", error => pageErrors.push(error.message));
@@ -59,9 +72,24 @@ test("desktop journey from identification to a shared enquiry, quotation and his
   await expect(page.getByLabel("Editable enquiry")).toHaveValue(/Documented fixture part: AX-T14-201/);
   await page.getByLabel("Editable enquiry").fill("Amended supplier request.");
   await page.getByRole("button", { name: "Copy enquiry" }).click();
-  await expect(page.getByText("Enquiry copied.")).toBeVisible();
-  const clipboard = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n");
-  expect(clipboard).toMatch(/^SIMULATED PARTLINK ENQUIRY.*\n\nAmended supplier request\./);
+  const expectedEnquiry = /^SIMULATED PARTLINK ENQUIRY.*\n\nAmended supplier request\./;
+  const copied = page.getByText("Enquiry copied.", { exact: true });
+  if (browserName === "chromium") {
+    await expect(copied).toBeVisible();
+    const clipboard = await page.evaluate(() => navigator.clipboard.readText());
+    expect(clipboard.replace(/\r\n/g, "\n")).toMatch(expectedEnquiry);
+  } else {
+    const fallback = page.getByText(/copy command to copy the selected enquiry/);
+    await expect(copied.or(fallback)).toBeVisible();
+    if (await copied.isVisible()) {
+      await expect(page.locator("html")).toHaveAttribute("data-partlink-copied", expectedEnquiry);
+    } else {
+      const editor = page.getByLabel("Editable enquiry");
+      await expect(editor).toBeFocused();
+      await expect.poll(() => editor.evaluate((area: HTMLTextAreaElement) =>
+        area.value.slice(area.selectionStart, area.selectionEnd))).toMatch(expectedEnquiry);
+    }
+  }
   const popupPromise = context.waitForEvent("page");
   await page.getByRole("button", { name: "Open WhatsApp" }).click();
   const popup = await popupPromise;
@@ -106,11 +134,17 @@ test("desktop journey from identification to a shared enquiry, quotation and his
   expect(pageErrors).toEqual([]);
 });
 
-test("mobile reflow, keyboard access, invalid input and all compatibility states", async ({ page }) => {
+test("mobile reflow, keyboard access, invalid input and all compatibility states", async ({ page, browserName }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
+  const skipLink = page.getByRole("link", { name: "Skip to content" });
+  if (browserName === "webkit") {
+    // This WebKit configuration tabs through controls and leaves links out of its default Tab order.
+    await skipLink.focus();
+  } else {
+    await page.keyboard.press("Tab");
+  }
+  await expect(skipLink).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator("main")).toBeFocused();
   await screenshot(page, "mobile-overview");

@@ -1,0 +1,211 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Camera, Focus, Laptop, Search, ShieldCheck } from "lucide-react";
+import { identifyCandidates } from "../workflow/identification.ts";
+import { catalogue } from "../workflow/demo-catalogue.ts";
+import type { CropMargins } from "../workflow/ocr.ts";
+import { Empty, Feedback, Panel, errorMessage } from "./ui";
+
+type Candidates = ReturnType<typeof identifyCandidates>;
+const noCrop: CropMargins = { left: 0, top: 0, right: 0, bottom: 0 };
+
+async function exampleLabel(): Promise<File> {
+  const canvas = document.createElement("canvas");
+  canvas.width = 900;
+  canvas.height = 270;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("This browser could not generate a sample.");
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, 900, 270);
+  ctx.fillStyle = "#17202a";
+  ctx.font = "bold 48px monospace";
+  ctx.fillText("ARCFIELD A14", 48, 88);
+  ctx.font = "36px monospace";
+  ctx.fillText("MODEL A14-100", 48, 150);
+  ctx.fillText("PART AX-T14-201", 48, 208);
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("The sample could not be created.");
+  return new File([blob], "synthetic-label.png", { type: "image/png" });
+}
+
+export function Identification({ initialQuery = "", onConfirm }: {
+  initialQuery?: string;
+  onConfirm: (modelId: string, candidates?: Candidates) => void;
+}) {
+  const [query, setQuery] = useState(initialQuery);
+  const [manual, setManual] = useState("");
+  const [candidates, setCandidates] = useState<Candidates | null>(() => initialQuery ? identifyCandidates(catalogue, initialQuery) : null);
+  const [image, setImage] = useState<ImageBitmap | null>(null);
+  const [imageTools, setImageTools] = useState<typeof import("../workflow/ocr.ts") | null>(null);
+  const [margins, setMargins] = useState<CropMargins>(noCrop);
+  const [reading, setReading] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scan, setScan] = useState<{ confidence: number; elapsedMs: number } | null>(null);
+  const [issue, setIssue] = useState("");
+  const [status, setStatus] = useState("");
+  const preview = useRef<HTMLCanvasElement>(null);
+  const pending = useRef<AbortController | null>(null);
+  const imageRequest = useRef(0);
+
+  useEffect(() => () => {
+    pending.current?.abort();
+    imageRequest.current++;
+  }, []);
+  useEffect(() => () => image?.close(), [image]);
+  useEffect(() => {
+    if (image && preview.current) imageTools?.drawCrop(image, margins, preview.current);
+  }, [image, imageTools, margins]);
+
+  async function loadImage(getFile: () => File | Promise<File>) {
+    const request = ++imageRequest.current;
+    setReading(true);
+    setIssue("");
+    setStatus("");
+    setImage(null);
+    setScan(null);
+    setCandidates(null);
+    try {
+      const tools = imageTools ?? await import("../workflow/ocr.ts").catch(() => {
+        throw new Error("Image tools could not load. Check the connection and try again. Typed search still works.");
+      });
+      if (request !== imageRequest.current) return;
+      const bitmap = await tools.decodeLabel(await getFile());
+      if (request !== imageRequest.current) { bitmap.close(); return; }
+      setImageTools(tools);
+      setMargins(noCrop);
+      setImage(bitmap);
+    } catch (error) {
+      if (request === imageRequest.current) setIssue(errorMessage(error));
+    } finally {
+      if (request === imageRequest.current) setReading(false);
+    }
+  }
+
+  async function scanImage() {
+    if (!preview.current || !imageTools || pending.current) return;
+    setIssue("");
+    setStatus("");
+    if (!navigator.onLine) {
+      setIssue("Reconnect to load the reader and retry. Typed search still works.");
+      return;
+    }
+    const controller = new AbortController();
+    pending.current = controller;
+    setScanning(true);
+    setScan(null);
+    setCandidates(null);
+    try {
+      const result = await imageTools.recogniseLabel(preview.current, controller.signal);
+      if (controller.signal.aborted) return;
+      setScan({ confidence: result.confidence, elapsedMs: result.elapsedMs });
+      setCandidates(identifyCandidates(catalogue, result.text));
+    } catch {
+      if (!controller.signal.aborted) setIssue("Label reading did not finish. Check the connection, retry this crop, or use typed search.");
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null;
+        if (!controller.signal.aborted) setScanning(false);
+      }
+    }
+  }
+
+  function cancelScan() {
+    pending.current?.abort();
+    pending.current = null;
+    setScanning(false);
+  }
+
+  return <>
+    <div className="grid two identify-grid">
+      <Panel title="PartVision" icon={Focus} description="Type a model or part number, or describe the part you need.">
+        <form className="stack" onSubmit={event => {
+          event.preventDefault();
+          if (pending.current) {
+            cancelScan();
+            setStatus("Scan cancelled. Your crop is still here.");
+          }
+          setScan(null);
+          setCandidates(identifyCandidates(catalogue, query));
+        }}>
+          <label>Model, part number or request
+            <input className="focus-search" name="catalogue-query" autoComplete="off" spellCheck={false} type="search" value={query}
+              maxLength={320} required placeholder="e.g. Touchpad for Arcfield A14…"
+              onChange={event => { setQuery(event.target.value); setCandidates(null); setScan(null); }} />
+          </label>
+          <button className="button primary"><Search size={17} aria-hidden />Find matches</button>
+        </form>
+        <form className="stack divider" onSubmit={event => {
+          event.preventDefault();
+          if (manual) onConfirm(manual);
+        }}>
+          <label>Choose manually
+            <select required value={manual} onChange={event => setManual(event.target.value)}>
+              <option value="">Select a catalogue model</option>
+              {catalogue.models.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
+              <option value="uncatalogued">My device is outside the catalogue</option>
+            </select>
+          </label>
+          <button className="button secondary" disabled={!manual}>Confirm selection</button>
+        </form>
+      </Panel>
+      <Panel title="Browser-local OCR" icon={Camera} description="Crop to the model and part numbers. Keep serial numbers out of the crop.">
+        <div className="stack">
+          <label>Label image
+            <input id="label-image" className="file" type="file" accept="image/png,image/jpeg,image/webp" disabled={reading || scanning}
+              onChange={event => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) void loadImage(() => file);
+              }} />
+          </label>
+          <button type="button" className="button secondary" onClick={() => void loadImage(exampleLabel)} disabled={reading || scanning}>
+            <Camera size={17} aria-hidden />Use a synthetic label
+          </button>
+          <p className="privacy-note"><ShieldCheck size={16} aria-hidden />PNG, JPEG or WebP up to 8 MB. The photo stays in this browser.</p>
+          {reading && <Feedback>Opening image…</Feedback>}
+          {image && <>
+            <canvas ref={preview} className="crop-preview" role="img" aria-label="Cropped label preview" />
+            <fieldset disabled={scanning} className="range-grid">
+              <legend>Trim image edges</legend>
+              {(["left", "top", "right", "bottom"] as const).map(side =>
+                <label key={side}><span><span className="capital">{side}</span> {margins[side]}%</span>
+                  <input type="range" aria-label={"Trim " + side} min="0" max="45" value={margins[side]}
+                    onChange={event => {
+                      setMargins(previous => ({ ...previous, [side]: Number(event.target.value) }));
+                      setCandidates(null);
+                      setScan(null);
+                    }} />
+                </label>)}
+            </fieldset>
+            <button className={scanning ? "button secondary" : "button primary"} onClick={() => {
+              if (scanning) {
+                cancelScan();
+                setStatus("Scan cancelled. Your crop is still here.");
+              } else void scanImage();
+            }}>{scanning ? "Cancel scan" : "Read cropped label"}</button>
+            {scanning && <Feedback>Reading the crop locally…</Feedback>}
+          </>}
+          {status && <Feedback>{status}</Feedback>}
+          {issue && <Feedback error>{issue}</Feedback>}
+        </div>
+      </Panel>
+    </div>
+    {candidates && <Panel title="Candidate matches" icon={Laptop} description="Check the label and confirm the model before checking a part.">
+      <div role="status" className="candidate-summary">
+        <span className="sr-only">{candidates.models.length === 1 ? "One model matched." :
+          candidates.models.length > 1 ? candidates.models.length + " models matched." : "No matching models."}</span>
+        {scan && <p>OCR score {Math.round(scan.confidence)} / 100 · {scan.elapsedMs} ms. Check the label even if the scan found one candidate.</p>}
+        {candidates.ambiguous && <p>Several identifiers matched. Choose the one you can verify.</p>}
+        {candidates.parts.length > 0 && <p>Part identifiers: {candidates.parts.map(part => part.partNumber).join(", ")}.</p>}
+      </div>
+      {candidates.models.length ? <ul className="item-list">
+        {candidates.models.map(candidate => <li key={candidate.id}>
+          <span><strong>{candidate.label}</strong><small>{candidate.strength === "identifier" ? "Catalogue identifier match" :
+            candidate.strength === "short-token" ? "Short identifier · verify label" : "Part reference · verify model"}</small></span>
+          <button className="button secondary" onClick={() => onConfirm(candidate.id, candidates)}>Confirm {candidate.label}</button>
+        </li>)}
+      </ul> : <Empty>No model matched the demo catalogue. Try a full identifier or choose a device manually.</Empty>}
+    </Panel>}
+  </>;
+}

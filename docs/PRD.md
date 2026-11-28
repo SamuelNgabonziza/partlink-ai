@@ -1,0 +1,45 @@
+# Product requirements
+
+**Status:** Revised following founder approval on 28 November 2026. Phase 2 delivers the local catalogue and PartGraph engine. SHIP requirements cover five connected capabilities. Release thresholds remain proposed and pilot requirements are gated.
+
+## Problem and baseline
+
+Technicians may have a partial label, a model name shared across configurations, or a supplier listing without sufficient variant detail. The cost of an incorrect choice may include another order, return shipping, or extra turnaround time. Frequency and cost in Uganda are unknown. Compare the prototype with each technician's current OEM lookup, web search, and supplier contact workflow. [Validation plan](../research/VALIDATION_PLAN.md)
+
+## Functional requirements
+
+| ID | Stage | Requirement | Acceptance criteria |
+|---|---|---|---|
+| FR-01 | SHIP | Find a device or part from typed model, machine type, or manufacturer part number. | An exact ID ranks first. Case and known separators normalize within the proper namespace. A partial or fuzzy result presents candidates without picking a variant. Unrecognized input shows a scoped no-result state. |
+| FR-02 | SHIP | Resolve the minimum decisive configuration fields. | Selecting the HP 840 G11 model and touchpad presents NFC as a question when it is unknown. Selecting the keyboard prompts for relevant layout and backlight/privacy options. Unknown remains a valid answer and never defaults to a variant. |
+| FR-03 | Phase 2 + SHIP | Return one of six deterministic, configuration-scoped verdicts. | Distinguish documented compatible, conditional compatibility, documented mismatch, insufficient information, conflicting evidence, and unsupported device. Explain each verdict, identify deciding fields, and keep results reproducible for a fixed revision, date, audience, and query. [Decision contract](API_SPECIFICATION.md) |
+| FR-04 | SHIP | Display why the result was returned. | Show canonical device and part IDs, assembly type, required attributes, source link and locator, review date, and evidence basis. Offer a copyable text summary containing the scope. Avoid implying physical testing or availability from OEM documentation. |
+| FR-05 | SHIP | Publish a reviewed, versioned read-only catalogue. | Unreviewed entries cannot ship as positive claims. Build-time validation catches missing sources, duplicate IDs in namespace, invalid variants, and simulated records in public evidence. A reviewer can withdraw a faulty assertion and publish a corrected revision. |
+| FR-06 | SHIP | Keep the lookup usable across common device sizes and poor connections. | Search and results are usable at 360 and 1280 CSS px and reflow at 320 px. Focus, status announcements, input labels, and useful error recovery work without a mouse. Network failure preserves typed input where feasible. Browsing the base catalogue needs no image download. |
+| FR-07 | SHIP | Extract identifier candidates from permitted label photos or natural-language requests. | Show editable, catalogue-resolved candidates and require confirmation. A judge can exercise working AI-assisted extraction with approved samples. Unsupported input, tool failure, or user preference routes to typed entry. No AI output can publish evidence or decide fit. |
+| FR-08 | SHIP | Generate and share a scoped sourcing enquiry. | Request includes confirmed model, required variant, part or information needed, quantity, condition preference, and general fulfillment area. Show an editable preview and copy/share action suitable for WhatsApp. A conditional result can generate a clarification enquiry with no positive fit claim. No automated sending or inventory statements. |
+| FR-09 | Pilot | Triage catalogue corrections. | An authorized reviewer can log a correction, validate source scope, version the assertion, and withdraw disputed results. A seller can suggest an edit and cannot publish a verdict. |
+| FR-10 | SHIP | Calculate an estimate from manual supplier quotes and repair inputs. | Use explicit UGX inputs, quantity, shipping, other costs, labour cost and charge, and customer price. Show cost, profit, and margin with assumptions. Invalid values block calculation, zero revenue has no margin, and a loss stays negative. |
+| FR-11 | SHIP | Remember local preferences and jobs with user control. | Inspect, change, reset, or delete preferences, history and saved jobs. Reload restores consented records. In-memory mode works when storage is disabled or unavailable. Saved compatibility carries its catalogue revision and requires re-evaluation if stale. |
+| FR-12 | Pilot | Test the supplier response workflow with opted-in suppliers. | Manually recorded offers include source, currency, condition, confirmation and expiry. A past offer or demonstration fixture cannot appear as current stock. |
+
+## Architecture decisions for review
+
+| Decision | Proposed approach and tradeoff |
+|---|---|
+| Rendering and stack | Approved Next.js App Router and TypeScript for the responsive web app. Phase 2 remains a framework-independent library. Local OCR permits a static-compatible demo. An approved hosted AI adapter would require a server runtime for its route. [Static export](https://nextjs.org/docs/app/guides/static-exports) · [TypeScript](https://nextjs.org/docs/app/api-reference/config/typescript) |
+| Storage | Versioned structured data and validated build-time projection for the demo, with no mandatory database or login. Prefer a modular monolith. Adopt local Supabase/PostgreSQL when concurrent edits, ACLs, or persistent RFQs justify it. Use relational joins for PartGraph, migrations, generated types, and tested RLS plus explicit grants for exposed tables. Windows local development requires a compatible container runtime for the standard Supabase CLI workflow. [Supabase local development](https://supabase.com/docs/guides/local-development) · [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) |
+| Search | Start with exact IDs, explicit aliases, and bounded text ranking. Consider PostgreSQL trigram candidates if measured misspellings justify them. Compare embeddings with the simpler baseline before adopting semantic infrastructure. Every retrieval method feeds the same evidence verifier. [PostgreSQL trigram search](https://www.postgresql.org/docs/current/pgtrgm.html) |
+| PWA | Responsive first. Consider a manifest during demo polish and add an offline catalogue or service worker only after testing cache versioning, evidence dates, and update behavior. Cached public snapshots must identify their revision. Never present cached inventory as live. [Next.js PWA guide](https://nextjs.org/docs/app/guides/progressive-web-apps) |
+| Deployment | Local first. An approved judge-accessible host is later required for SHIP. Vercel is a candidate. Check Hobby eligibility for the intended use and approve a commercial-compliant route before any commercial deployment. Recheck costs and limits for Supabase and hosting when they become dependencies. [Vercel Hobby](https://vercel.com/docs/plans/hobby) · [Supabase plans](https://supabase.com/pricing) |
+| Recognition | Start with on-device OCR and bounded parsing, plus typed entry. Evaluate a structured provider adapter on difficult images or text only if the founder approves budget and privacy. Demonstrate working assisted extraction during SHIP. [AI engine plan](AI_ENGINE.md) |
+
+## Quality and launch constraints
+
+- **Trust:** Zero false documented-fit results in the agreed QA suite. Every positive has a reviewed evidence locator. Record fixture coverage and unresolved cases.
+- **Performance:** Proposed target of at most 250 KiB compressed first-load transfer for the core lookup route, excluding a user-opened OEM document. Measure in a production-like Chromium build with a cold cache. Target usable search within 3 seconds under a defined 1.6 Mbps down, 150 ms RTT profile with 4× CPU slowdown. Record device, browser, and network profile alongside results.
+- **Accessibility:** Target applicable WCAG 2.2 AA requirements. Verify reflow, focus, keyboard navigation, labels, contrast, and live announcements using automation and manual checks. [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
+- **Defensive security:** Keep public catalogue exports separate from drafts and future tenant data. Reject invalid input and untrusted source URLs, bound any AI workload, and render provider and supplier content as data. Later, verify allowed and denied role actions including cross-tenant isolation, private uploads, and administrative writes.
+- **Privacy:** Use approved images or on-device cropping with a serial-free preview. Do not retain raw images or customer identifiers. Any remote image handling or pilot data collection needs processor, purpose, access, retention and deletion review. [Security plan](SECURITY.md)
+
+Verification is specified in the [testing strategy](TESTING_STRATEGY.md) and [validation plan](../research/VALIDATION_PLAN.md). Browser, field, and model results are pending.

@@ -1,0 +1,30 @@
+.product-header, .product-main, .product-footer { width: min(100%, 1300px); margin-inline: auto; padding-inline: clamp(15px,4vw,48px); }
+.product-header, .product-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px 24px; min-height: 76px; }
+.product-header nav { display: flex; align-items: center; gap: 12px 20px; flex-wrap: wrap; }
+.product-brand { text-decoration: none; }
+.product-main { display: grid; gap: clamp(32px,5vw,66px); padding-block: 18px 46px; }
+.product-main section[id] { scroll-margin-block-start: 16px; }
+.product-hero { position: relative; display: grid; grid-template-columns: 1.12fr .88fr; align-items: center; gap: 12px; padding: clamp(21px,5vw,64px); background: light-dark(#edf8f7,#102b3c); border: 1px solid var(--line); border-radius: 22px; }
+.product-hero h1 { font-size: clamp(2.4rem,6vw,5.2rem); }
+.product-hero img { width: 100%; height: auto; }
+.product-hero p:not(.eyebrow), .product-split p:not(.eyebrow), .product-workflow p, .product-footer p { color: var(--muted); }
+.product-split { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: center; gap: 18px 26px; }
+.product-benefits, .product-workflow { padding: 0; margin: 0; list-style: none; }
+.product-benefits { display: grid; gap: 8px; }
+.product-benefits li { display: flex; align-items: center; gap: 8px; }
+.product-benefits svg { color: var(--accent); flex: none; }
+.product-workflow { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; }
+.product-future { padding: clamp(21px,4vw,42px); }
+.product-footer { border-top: 1px solid var(--line); }
+@media (max-width: 750px) {
+  .product-hero, .product-split { grid-template-columns: minmax(0,1fr); }
+  .product-hero img { max-width: 440px; justify-self: center; }
+  .product-workflow { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 510px) {
+  .product-header { align-items: flex-start; flex-direction: column; padding-block: 12px 0; }
+  .product-header nav { gap: 7px 12px; }
+  .product-header nav .button { font-size: .82rem; }
+  .product-footer { flex-wrap: wrap; padding-block: 12px; }
+  .product-main .module-grid .module-card { min-height: 136px; }
+}

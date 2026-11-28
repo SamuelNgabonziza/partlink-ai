@@ -18,7 +18,20 @@ Keep editable records and review events in an unexposed schema. Publish through 
 
 Treat schema exposure, grants and RLS as distinct controls. Enable RLS explicitly with the migration for each exposed table. Grant anonymous and authenticated users only the intended read access to the reviewed projection. Keep editing and publishing privileges in separate reviewer/publisher roles backed by trusted identity data. Prefer invoker permissions for API functions and views. Keep privileged maintenance paths outside exposed schemas.
 
-Defer hosted user jobs and supplier records until ownership and consent are approved. If included later, scope each private record and child record by owner or tenant, test both visibility and writes, forbid cross-tenant reassignment, and index foreign keys and policy predicates. Keep supplier offers and stock separate from fit decisions. Use integer minor units and explicit currency codes for quotations.
+### Account and repair workflow design
+
+Phase 5B can implement catalogue and account foundations in separate local migrations. Keep hosted job sync and supplier workflows behind ownership, consent and data-retention decisions. The existing local workflow remains usable without sign-in.
+
+| Entity | Ownership and intended access |
+|---|---|
+| Auth and profiles | Supabase Auth owns identities. An account profile references the Auth user ID. A user can read and edit their own permitted profile fields. Consumer, technician and supplier capabilities use trusted role assignments. Multiple roles can belong to one account. Profile edits cannot grant roles. |
+| User preferences | One record per owner with supported currency and component defaults. Owner reads and writes only. Existing browser settings remain the default until the user opts into syncing. |
+| Repair jobs | Owner-scoped draft with explicit model, part, configuration and catalogue revision references. Child rows inherit the job boundary through a parent relationship. A technician can see a consumer job only through an explicit, authorized assignment. |
+| Sourcing requests | Owned by the requesting account and linked to a job where applicable. Suppliers see only requests explicitly shared with them. Share the minimum fit and fulfillment details. |
+| Supplier offers | Each offer belongs to its submitting supplier and a visible request. Request owners can read offers for their own requests. Other suppliers cannot see competing offers. Expiry, condition, currency and provenance remain explicit. |
+| Repair quotations | Owner-scoped and linked to a job. Sharing a quotation requires an explicit recipient rule. Store amounts as integer minor units with currency and keep the computed estimate separate from supplier stock and compatibility claims. |
+
+For private rows, use RLS predicates tied to the authenticated identity and verified ownership or assignment. Declare operation-specific grants and both visibility and write checks. Prevent ownership reassignment and role changes through client updates. Index foreign keys and ownership or membership predicates used by RLS. Keep authenticated database reads outside shared Next.js caches, and use verified Supabase Auth session identity for server-side actions. Require new migrations to pass tests that two distinct accounts cannot read, create against, or modify each other's jobs, preferences, requests, offers or quotations. Include tests that profile updates cannot elevate roles and that offer visibility requires a request relationship.
 
 ## 4. Integrate at the existing adapter boundary
 

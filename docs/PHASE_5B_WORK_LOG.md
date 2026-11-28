@@ -1,0 +1,69 @@
+
+# Phase 5B work log
+
+**28 November 2026 · Africa/Kampala · FRONTIER//26 development record.** Local feature branch `feature/phase-5b-database` starts from `f6a0282ae87171e8d362d848fb4c1bf615aa47c2`. This record describes new work after the baseline. The bundled SHIP workflow remains usable from a clean checkout with its labelled synthetic catalogue. This local database foundation prepares later account and synchronization work, which requires separate approval and testing.
+
+## Decisions
+
+- Keep one PostgreSQL database. Normalize private catalogue authoring data by revision and produce an immutable JSON projection that reuses the existing PartGraph contract. Revisit the single payload if reviewed catalogue size approaches 1 MiB or indexed server-side retrieval becomes necessary.
+- Assign roles through trusted operator writes. Use owner-qualified foreign keys and RLS together. Keep repair ownership private and send suppliers only an explicit request scope. Revisit tenant assignments when a real technician handoff or supplier pilot defines consent and retention.
+- Store quotation amounts as integer minor units with UGX as the default. Preserve manual reply provenance and require expiry for in-stock assertions.
+- Define typed repositories and an opt-in public catalogue adapter. Keep hosted identity, publishing workflows and sync out of the running app during this phase. The app initiates no additional requests.
+
+## Hosted read-only inspection
+
+PostgreSQL 17.12 reported the standard Supabase managed schemas and extensions (`plpgsql`, `pg_stat_statements`, `uuid-ossp`, `pgcrypto`, `supabase_vault`). The `public` schema had zero relations and no application policies. The managed `rls_auto_enable` routine and the `ensure_rls` event trigger were present. The public Auth settings endpoint reported email sign-in and sign-up enabled, mailer auto-confirm off and anonymous sign-ins off. Hosted Auth settings were left as configured. Migration history was empty.
+
+The `postgres` role has schema creation and Auth user ID reference privileges. The `anon` and `authenticated` roles cannot create objects in `public` and lack RLS bypass. Existing default table ACLs still gave `postgres`-created public tables `MAINTAIN`, `REFERENCES`, `TRIGGER` and `TRUNCATE` for browser roles and `service_role`. The migration removes those role-specific defaults and explicitly revokes on each app relation before granting access. The separate full default ACL for `supabase_admin` stays outside the app boundary. The app migrations require `postgres` and leave managed objects alone.
+
+## Database relationships
+
+```mermaid
+erDiagram
+  AUTH_USERS ||--o| PROFILES : identifies
+  PROFILES ||--o{ ACCOUNT_ROLES : receives
+  PROFILES ||--o| USER_PREFERENCES : owns
+  PROFILES ||--o{ SAVED_DEVICES : saves
+  PROFILES ||--o{ REPAIR_JOBS : owns
+  PROFILES ||--o| SUPPLIER_PROFILES : trades_as
+  PROFILES ||--o{ SOURCING_REQUESTS : opens
+  REPAIR_JOBS ||--o{ DEVICE_IDENTIFICATIONS : identifies
+  DEVICE_IDENTIFICATIONS ||--o{ COMPATIBILITY_ASSESSMENTS : evaluates
+  REPAIR_JOBS ||--o{ REPAIR_QUOTATIONS : estimates
+  REPAIR_QUOTATIONS ||--o{ QUOTATION_LINE_ITEMS : contains
+  SOURCING_REQUESTS ||--o{ SOURCING_PARTICIPANTS : shares_with
+  SOURCING_REQUESTS ||--o{ SUPPLIER_OFFERS : receives
+  SUPPLIER_PROFILES ||--o{ SOURCING_PARTICIPANTS : participates
+  SUPPLIER_PROFILES o|--o{ SUPPLIER_OFFERS : submits
+  CATALOGUE_REVISIONS ||--o| CATALOGUE_RELEASES : publishes
+  CATALOGUE_RELEASES ||--o{ SAVED_DEVICES : anchors
+  CATALOGUE_RELEASES ||--o{ COMPATIBILITY_ASSESSMENTS : anchors
+  CATALOGUE_REVISIONS ||--o{ MANUFACTURERS : versions
+  MANUFACTURERS ||--o{ DEVICE_FAMILIES : builds
+  DEVICE_FAMILIES ||--o{ DEVICE_MODELS : includes
+  DEVICE_MODELS ||--o{ DEVICE_ALIASES : resolves
+  DEVICE_MODELS ||--o{ CONFIGURATION_FIELDS : defines
+  CONFIGURATION_FIELDS ||--o{ CONFIGURATION_VALUES : allows
+  DEVICE_MODELS ||--o{ DEVICE_VARIANTS : scopes
+  DEVICE_VARIANTS ||--o{ VARIANT_CONDITIONS : requires
+  CONFIGURATION_VALUES ||--o{ VARIANT_CONDITIONS : constrains
+  MANUFACTURERS ||--o{ PARTS : identifies
+  COMPONENTS ||--o{ PARTS : classifies
+  PARTS ||--o{ COMPONENT_SPECIFICATIONS : specifies
+  DEVICE_VARIANTS ||--o{ COMPATIBILITY_ASSERTIONS : scopes
+  PARTS ||--o{ COMPATIBILITY_ASSERTIONS : supports
+  COMPATIBILITY_ASSERTIONS ||--o{ ASSERTION_CITATIONS : cites
+  EVIDENCE_SOURCES ||--o{ ASSERTION_CITATIONS : documents
+```
+
+[Access matrix](DATABASE_ACCESS_MATRIX.md) · [Migration sequence and hosted approval](DATABASE_MIGRATION_GUIDE.md) · [API contract](API_SPECIFICATION.md)
+
+
+## Verification and remaining work
+
+- PostgreSQL 17.12 replayed all three files twice on empty databases with local Auth/role fixtures. Schema constraints matched. The rollback-only test suite covered anonymous, owner, cross-account and supplier access, revoked roles and shares, exact money, release eligibility, rights, immutability and withdrawal. The SQL result passed through the existing PartGraph evaluator. The local seed remained private. Supabase postgres-meta 0.96.1 produced identical public types on both final replays.
+- Node passed 54 tests in the workspace, including 34 separately verified OEM fixture tests and four new catalogue adapter tests. The clean index export, with the private files and environment file absent, passed 20 tests, TypeScript, ESLint and the production build. Application dependencies and lockfile were preserved.
+- Chromium passed 14 of 14 browser tests. WebKit passed 11 of 14. All three failures reproduced at the Phase 5A baseline: Chromium-only CDP, unsupported clipboard permission and mobile skip-link focus. No browser case was skipped in these runs.
+- The build retained static routes and the same initial JS/CSS asset counts. Separate builds measured 195,436 to 195,494 gzip bytes in the workspace route and 190,554 to 190,604 on the product page. The browser bundle contained no database adapter, project key or known restricted fixture markers. These inventory numbers exclude HTML and other resources. Five alternating cold Chromium samples under 4× CPU throttling and 150 ms RTT had a median of 3,349 ms to the first result on the baseline and 3,059 ms on Phase 5B, with no remote requests or OCR downloads. The initial small sequential comparison was slower on Phase 5B. The paired result does not establish a speedup, and the 3-second target remains unproven.
+- Docker and Podman were unavailable. Native PostgreSQL verifies SQL behavior with simulated claims. A full local Supabase run must still verify signed Auth sessions, Data API exposure and PostgREST permissions before the hosted migration is approved.
+- The staged tree was checked for restricted material and credential signatures. Existing Git exclusions cover the locally updated data and pre-event records and the local report. No CI workflow or deployment hook was added.

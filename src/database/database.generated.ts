@@ -1,0 +1,731 @@
+// Generated from the isolated PostgreSQL 17 schema. See docs/DATABASE_MIGRATION_GUIDE.md.
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  public: {
+    Tables: {
+      account_roles: {
+        Row: {
+          assigned_at: string
+          role: string
+          user_id: string
+        }
+        Insert: {
+          assigned_at?: string
+          role: string
+          user_id: string
+        }
+        Update: {
+          assigned_at?: string
+          role?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "account_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      catalogue_releases: {
+        Row: {
+          published_at: string
+          retired_at: string | null
+          revision_id: string
+          snapshot: Json
+        }
+        Insert: {
+          published_at?: string
+          retired_at?: string | null
+          revision_id: string
+          snapshot: Json
+        }
+        Update: {
+          published_at?: string
+          retired_at?: string | null
+          revision_id?: string
+          snapshot?: Json
+        }
+        Relationships: []
+      }
+      compatibility_assessments: {
+        Row: {
+          catalogue_revision: string
+          configuration: Json
+          created_at: string
+          decision_basis: string
+          evaluated_on: string
+          id: string
+          identification_id: string
+          job_id: string
+          model_id: string | null
+          owner_id: string
+          part_id: string | null
+          requested_model: string
+          verdict: string
+        }
+        Insert: {
+          catalogue_revision: string
+          configuration: Json
+          created_at?: string
+          decision_basis: string
+          evaluated_on: string
+          id?: string
+          identification_id: string
+          job_id: string
+          model_id?: string | null
+          owner_id: string
+          part_id?: string | null
+          requested_model: string
+          verdict: string
+        }
+        Update: {
+          catalogue_revision?: string
+          configuration?: Json
+          created_at?: string
+          decision_basis?: string
+          evaluated_on?: string
+          id?: string
+          identification_id?: string
+          job_id?: string
+          model_id?: string | null
+          owner_id?: string
+          part_id?: string | null
+          requested_model?: string
+          verdict?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "compatibility_assessments_catalogue_revision_fkey"
+            columns: ["catalogue_revision"]
+            isOneToOne: false
+            referencedRelation: "catalogue_releases"
+            referencedColumns: ["revision_id"]
+          },
+          {
+            foreignKeyName: "compatibility_assessments_owner_id_job_id_identification_i_fkey"
+            columns: ["owner_id", "job_id", "identification_id"]
+            isOneToOne: false
+            referencedRelation: "device_identifications"
+            referencedColumns: ["owner_id", "job_id", "id"]
+          },
+        ]
+      }
+      device_identifications: {
+        Row: {
+          catalogue_revision: string | null
+          configuration: Json
+          created_at: string
+          id: string
+          input_method: string
+          job_id: string
+          model_id: string | null
+          owner_id: string
+          updated_at: string
+        }
+        Insert: {
+          catalogue_revision?: string | null
+          configuration?: Json
+          created_at?: string
+          id?: string
+          input_method: string
+          job_id: string
+          model_id?: string | null
+          owner_id?: string
+          updated_at?: string
+        }
+        Update: {
+          catalogue_revision?: string | null
+          configuration?: Json
+          created_at?: string
+          id?: string
+          input_method?: string
+          job_id?: string
+          model_id?: string | null
+          owner_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "device_identifications_catalogue_revision_fkey"
+            columns: ["catalogue_revision"]
+            isOneToOne: false
+            referencedRelation: "catalogue_releases"
+            referencedColumns: ["revision_id"]
+          },
+          {
+            foreignKeyName: "device_identifications_owner_id_job_id_fkey"
+            columns: ["owner_id", "job_id"]
+            isOneToOne: false
+            referencedRelation: "repair_jobs"
+            referencedColumns: ["owner_id", "id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          display_name: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          display_name: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          display_name?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      quotation_line_items: {
+        Row: {
+          created_at: string
+          description: string
+          id: string
+          kind: string
+          owner_id: string
+          quantity: number
+          quotation_id: string
+          unit_charge_minor: number
+          unit_cost_minor: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          description: string
+          id?: string
+          kind: string
+          owner_id?: string
+          quantity: number
+          quotation_id: string
+          unit_charge_minor: number
+          unit_cost_minor: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          id?: string
+          kind?: string
+          owner_id?: string
+          quantity?: number
+          quotation_id?: string
+          unit_charge_minor?: number
+          unit_cost_minor?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quotation_line_items_owner_id_quotation_id_fkey"
+            columns: ["owner_id", "quotation_id"]
+            isOneToOne: false
+            referencedRelation: "repair_quotations"
+            referencedColumns: ["owner_id", "id"]
+          },
+        ]
+      }
+      repair_jobs: {
+        Row: {
+          closed_at: string | null
+          created_at: string
+          id: string
+          owner_id: string
+          saved: boolean
+          status: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          closed_at?: string | null
+          created_at?: string
+          id?: string
+          owner_id?: string
+          saved?: boolean
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          closed_at?: string | null
+          created_at?: string
+          id?: string
+          owner_id?: string
+          saved?: boolean
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "repair_jobs_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      repair_quotations: {
+        Row: {
+          created_at: string
+          currency: string
+          id: string
+          job_id: string
+          owner_id: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          currency?: string
+          id?: string
+          job_id: string
+          owner_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          currency?: string
+          id?: string
+          job_id?: string
+          owner_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "repair_quotations_owner_id_job_id_fkey"
+            columns: ["owner_id", "job_id"]
+            isOneToOne: false
+            referencedRelation: "repair_jobs"
+            referencedColumns: ["owner_id", "id"]
+          },
+        ]
+      }
+      saved_devices: {
+        Row: {
+          catalogue_revision: string
+          configuration: Json
+          created_at: string
+          id: string
+          label: string
+          model_id: string
+          owner_id: string
+          updated_at: string
+        }
+        Insert: {
+          catalogue_revision: string
+          configuration?: Json
+          created_at?: string
+          id?: string
+          label: string
+          model_id: string
+          owner_id?: string
+          updated_at?: string
+        }
+        Update: {
+          catalogue_revision?: string
+          configuration?: Json
+          created_at?: string
+          id?: string
+          label?: string
+          model_id?: string
+          owner_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "saved_devices_catalogue_revision_fkey"
+            columns: ["catalogue_revision"]
+            isOneToOne: false
+            referencedRelation: "catalogue_releases"
+            referencedColumns: ["revision_id"]
+          },
+          {
+            foreignKeyName: "saved_devices_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      sourcing_participants: {
+        Row: {
+          created_at: string
+          owner_id: string
+          request_id: string
+          supplier_id: string
+        }
+        Insert: {
+          created_at?: string
+          owner_id?: string
+          request_id: string
+          supplier_id: string
+        }
+        Update: {
+          created_at?: string
+          owner_id?: string
+          request_id?: string
+          supplier_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sourcing_participants_owner_id_request_id_fkey"
+            columns: ["owner_id", "request_id"]
+            isOneToOne: false
+            referencedRelation: "sourcing_requests"
+            referencedColumns: ["owner_id", "id"]
+          },
+          {
+            foreignKeyName: "sourcing_participants_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "supplier_profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      sourcing_requests: {
+        Row: {
+          component: string
+          created_at: string
+          device_model: string
+          fulfillment_area: string | null
+          id: string
+          opened_at: string | null
+          owner_id: string
+          part_number: string | null
+          quantity: number
+          scope: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          component: string
+          created_at?: string
+          device_model: string
+          fulfillment_area?: string | null
+          id?: string
+          opened_at?: string | null
+          owner_id?: string
+          part_number?: string | null
+          quantity?: number
+          scope: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          component?: string
+          created_at?: string
+          device_model?: string
+          fulfillment_area?: string | null
+          id?: string
+          opened_at?: string | null
+          owner_id?: string
+          part_number?: string | null
+          quantity?: number
+          scope?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sourcing_requests_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      supplier_offers: {
+        Row: {
+          availability: string
+          condition: string
+          created_at: string
+          currency: string
+          expires_at: string | null
+          id: string
+          manual_source: string | null
+          observed_at: string
+          origin: string
+          owner_id: string
+          quantity: number
+          request_id: string
+          simulated: boolean
+          status: string
+          supplier_id: string | null
+          unit_price_minor: number
+          updated_at: string
+        }
+        Insert: {
+          availability?: string
+          condition: string
+          created_at?: string
+          currency?: string
+          expires_at?: string | null
+          id?: string
+          manual_source?: string | null
+          observed_at?: string
+          origin: string
+          owner_id: string
+          quantity: number
+          request_id: string
+          simulated?: boolean
+          status?: string
+          supplier_id?: string | null
+          unit_price_minor: number
+          updated_at?: string
+        }
+        Update: {
+          availability?: string
+          condition?: string
+          created_at?: string
+          currency?: string
+          expires_at?: string | null
+          id?: string
+          manual_source?: string | null
+          observed_at?: string
+          origin?: string
+          owner_id?: string
+          quantity?: number
+          request_id?: string
+          simulated?: boolean
+          status?: string
+          supplier_id?: string | null
+          unit_price_minor?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supplier_offers_owner_id_request_id_fkey"
+            columns: ["owner_id", "request_id"]
+            isOneToOne: false
+            referencedRelation: "sourcing_requests"
+            referencedColumns: ["owner_id", "id"]
+          },
+          {
+            foreignKeyName: "supplier_offers_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "supplier_profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      supplier_profiles: {
+        Row: {
+          created_at: string
+          trading_name: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          trading_name: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          trading_name?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supplier_profiles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      user_preferences: {
+        Row: {
+          created_at: string
+          currency: string
+          history_opt_in: boolean
+          preferred_component: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          currency?: string
+          history_opt_in?: boolean
+          preferred_component?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          currency?: string
+          history_opt_in?: boolean
+          preferred_component?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_preferences_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      [_ in never]: never
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {},
+  },
+} as const

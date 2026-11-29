@@ -34,3 +34,13 @@ The production build, TypeScript, ESLint and 57 Node tests passed. The full loop
 The benchmark measured median first candidate at 2,637 ms before Phase 5C, 3,019 ms in Phase 5C and 3,027 ms in the Phase 5C.1 repeat. The repeat ranged from 2,732 to 4,907 ms. Guest routes remain static, the session proxy is scoped to protected routes, and the three-second target remains open. No startup code changed.
 
 The feature delta passed credential and restricted-path scans. The proposed draft PR targets main and awaits push approval. Live email testing and explicit consent and ownership rules remain gates to a Phase 5D rollout. The local evidence is under `artifacts/phase5c-verification/`.
+
+## Phase 5C merge and handoff · 29 November 2026
+
+[PR #2](https://github.com/SamuelNgabonziza/partlink-ai/pull/2) was marked ready for review and merged into `main` as `f0a171277e4fb62be206a57c9715b9b688958485`. The merge commit preserves the approved Phase 5C head `c8945895972ab53761c187cc969f84459a9da705` as its second parent. GitHub showed no conflicts or blocking reviews. The Supabase Preview check was skipped because the source branch had no preview database.
+
+The feature diff preserved the credential and restricted-data exclusions. Automatic Supabase production deployment was off at the merge, and hosted migration history remained `20261128191441`, `20261128191444`, and `20261128191446` after it.
+
+Local `main` was fast-forwarded to the merge commit. The local `feature/phase-5d-cloud-sync` branch was created from that commit. This entry records the handoff.
+
+Live signup, email confirmation and delivery, password recovery delivery, and signed-in verification against hosted Supabase remain release requirements. No eligible test inbox was available. Additional email infrastructure is deferred and the existing email confirmation requirement remains in place.

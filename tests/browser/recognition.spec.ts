@@ -104,7 +104,23 @@ test("browser-local OCR benchmark with six self-generated labels", async ({ page
   await expect(page.getByLabel("Choose manually")).toBeEnabled();
 });
 
-test("core text workflow stays usable without OCR downloads on a constrained network", async ({ page, context, browser }) => {
+test("ordinary text lookup does not load OCR assets", async ({ page }) => {
+  const ocrRequests: string[] = [];
+  await page.route("**/ocr/**", async route => {
+    ocrRequests.push(new URL(route.request().url()).pathname);
+    await route.abort();
+  });
+  await page.goto("/");
+  const input = page.getByLabel("Search the repair catalogue");
+  await expect(page.getByRole("button", { name: "Search", exact: true })).toBeEnabled();
+  await input.fill("Arcfield A14");
+  await input.press("Enter");
+  await expect(page.getByRole("button", { name: "Confirm Arcfield A14", exact: true })).toBeVisible();
+  expect(ocrRequests).toEqual([]);
+});
+
+test("core text workflow stays usable without OCR downloads on a constrained network", async ({ page, context, browser, browserName }) => {
+  test.skip(browserName !== "chromium", "Network and CPU emulation require Chromium CDP");
   test.setTimeout(120_000);
   const cdp = await context.newCDPSession(page);
   await cdp.send("Network.enable");

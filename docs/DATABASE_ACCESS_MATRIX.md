@@ -26,3 +26,15 @@ Supplier access follows the current membership and share, so either revocation r
 - `saved_devices_opt_in_insert`, `saved_devices_opt_in_update`, `saved_devices_current_release`, `identification_current_release` and `identification_current_release_update` add consent and active-release requirements.
 - `supplier_profile_owner`, `request_owner`, `participant_owner`, `participant_supplier_read` and `request_supplier_read` define participant visibility. `offer_customer_read`, `offer_customer_manual`, `offer_supplier_read`, `offer_supplier_insert` and `offer_supplier_update` enforce provenance and access.
 - `service_role` has no application relation grants. The operator procedures are invoker-only in private schemas. A provisioned trusted writer and a verified user session will be needed before adding hosted publishing or assessment writes.
+
+
+## Hosted verification evidence
+
+Synthetic run d49fb0cc-9b33-446c-9b57-16c7af323cbf verified the following through the hosted Data API on 29 November 2026:
+
+- Anonymous access returned the empty public catalogue. Authoring schema access and catalogue writes were denied under a signed-in user token.
+- Owners could create their repair jobs and quotations. Other accounts could not read those records, insert a quotation for another owner's job, change the job, or delete the quotation. A technician could not grant themselves supplier access through role writes or user metadata.
+- A supplier gained access through an explicit request share and submitted their own offer. An unrelated account and a competing supplier could not read that offer. The competitor could not edit it, the request owner could not impersonate its supplier, and share revocation cut off the supplier's request and offer access.
+- Real password sign-in, identity lookup, refresh, and refresh-token denial after logout passed. All five synthetic users were removed and independent MCP queries confirmed no Auth sessions, identities, refresh tokens, or app rows remained.
+
+The hosted test left the catalogue unpopulated and verified publication denial at the client boundary. Positive catalogue publication and withdrawal were covered by the local SQL suite. Public signup and confirmation-email delivery were outside this run.

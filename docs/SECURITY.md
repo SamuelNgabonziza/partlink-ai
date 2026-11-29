@@ -23,4 +23,9 @@ Private catalogue schemas hold reviewed material and editorial records. Only an 
 
 Customers share only a scoped sourcing request with explicitly selected suppliers. Suppliers cannot read linked repair histories, receive competing offers or edit other suppliers' records. Offer provenance and request scope cannot be reassigned. Manual replies and simulated records retain their labels. Live stock claims require current confirmation.
 
-See the [database access matrix](DATABASE_ACCESS_MATRIX.md) for effective rights. Before hosted use, exercise actual Auth sessions and Data API behavior on an isolated Supabase stack. Review retention and consent before introducing synchronization or external participants.
+See the [database access matrix](DATABASE_ACCESS_MATRIX.md) for effective rights. The dedicated hosted development project passed the synthetic Auth and Data API checks for owner isolation, supplier sharing and revocation, and privilege escalation denial. Review retention and consent before introducing synchronization or external participants.
+
+
+## Phase 5C readiness checkpoint
+
+The hosted test used scoped synthetic accounts, a masked local Auth Admin key, a verified Session Pooler TLS connection, and real signed-in user tokens for Data API checks. The synthetic accounts and dependent records were removed. A separate MCP inspection confirmed the empty Auth and application baseline. Public signup and confirmation-email delivery remain to be tested on a disposable stack. Phase 5C can build application authentication against the verified schema after approval.

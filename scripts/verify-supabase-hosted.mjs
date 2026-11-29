@@ -1,27 +1,108 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { randomUUID, X509Certificate } from "node:crypto";
 import { createRequire } from "node:module";
 import { parseEnv } from "node:util";
 
 const project = "zfbetdpwvkszwslmcrgp";
 const api = "https://" + project + ".supabase.co";
+const poolerHost = "aws-1-eu-west-1.pooler.supabase.com";
+const launcherId = "partlink-masked-powershell-v1";
+const launcherVariables = {
+  launcher: "PARTLINK_VERIFICATION_LAUNCHER",
+  adminKey: "PARTLINK_VERIFICATION_ADMIN",
+  databasePassword: "PARTLINK_VERIFICATION_DB",
+  caPath: "PARTLINK_VERIFICATION_CA",
+};
+
+function validateLauncher({ launcher, adminKey, databasePassword, caPath }) {
+  assert.ok(launcher === launcherId, "Launch verification with run-auth-verification.ps1.");
+  assert.ok(typeof adminKey === "string" && adminKey.trim(), "Auth Admin key did not reach Node from the masked prompt.");
+  let normalizedKey = adminKey.trim();
+  if (/^(["']).*\1$/.test(normalizedKey)) normalizedKey = normalizedKey.slice(1, -1).trim();
+  assert.ok(/^sb_secret_[A-Za-z0-9_-]+$/.test(normalizedKey),
+    "The Auth Admin key must be the project's modern sb_secret_ key. Copy the key value from Settings > API Keys.");
+  assert.ok(typeof databasePassword === "string" && databasePassword.length > 0,
+    "Database password did not reach Node from the masked prompt.");
+  assert.ok(typeof caPath === "string" && caPath.length > 0, "The Supabase CA certificate path did not reach Node.");
+  return { adminKey: normalizedKey, databasePassword, caPath };
+}
+
+function validateCa(certificate) {
+  const pem = certificate.toString("utf8").trim();
+  const blocks = pem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g);
+  if (blocks && blocks.join("").replace(/\s/g, "") !== pem.replace(/\s/g, "")) {
+    throw new Error("Use the project's CA certificate file from Supabase Database Settings.");
+  }
+  let certificates;
+  try {
+    certificates = (blocks ?? [certificate]).map(block => new X509Certificate(block));
+  } catch {
+    throw new Error("Use the project's CA certificate file from Supabase Database Settings.");
+  }
+  assert.ok(certificates.every(cert => cert.ca), "The supplied certificate is not a CA certificate.");
+  return certificates.map(cert => cert.toString());
+}
+
+function requestHeaders(path, { admin, token, data, schema }, { adminKey, key }) {
+  assert.ok(!admin || /^\/auth\/v1\/admin\/users(?:\/[a-f0-9-]{36})?$/.test(path),
+    "Admin credentials are limited to synthetic user lifecycle.");
+  assert.ok(!admin || !token, "Admin requests must not include a user token.");
+  return {
+    apikey: admin ? adminKey : key,
+    ...(!admin && token ? { authorization: "Bearer " + token } : {}),
+    ...(data ? { "content-type": "application/json" } : {}),
+    ...(path.startsWith("/rest/") ? { prefer: "return=representation" } : {}),
+    ...(schema ? { "accept-profile": schema } : {}),
+  };
+}
+
+const input = {};
+for (const [field, variable] of Object.entries(launcherVariables)) {
+  input[field] = process.env[variable];
+  delete process.env[variable];
+}
+const { adminKey, databasePassword, caPath } = validateLauncher(input);
+input.adminKey = undefined;
+input.databasePassword = undefined;
+const ca = validateCa(await readFile(caPath).catch(() => {
+  throw new Error("Could not read the Supabase CA certificate. Check -CaCertificatePath.");
+}));
+
+if (process.argv.includes("--self-test")) {
+  const syntheticAdmin = "sb_secret_" + "partlink_synthetic_handoff_only";
+  const syntheticPassword = '  synthetic-db!$%@:"^&\'  ';
+  assert.ok(adminKey === syntheticAdmin && databasePassword === syntheticPassword,
+    "Synthetic PowerShell-to-Node values were not preserved.");
+  assert.ok(Object.values(launcherVariables).every(variable => process.env[variable] === undefined));
+  const candidate = { launcher: launcherId, adminKey, databasePassword, caPath };
+  assert.throws(() => validateLauncher({ ...candidate, launcher: undefined }), /Launch verification/);
+  assert.throws(() => validateLauncher({ ...candidate, adminKey: undefined }), /did not reach Node/);
+  assert.throws(() => validateLauncher({ ...candidate, adminKey: "sb_publishable_synthetic" }), /modern sb_secret_/);
+  assert.throws(() => validateLauncher({ ...candidate, adminKey: "sb_secret_synthetic text" }), /modern sb_secret_/);
+  assert.throws(() => validateLauncher({ ...candidate, databasePassword: "" }), /Database password/);
+  assert.throws(() => validateLauncher({ ...candidate, caPath: "" }), /certificate path/);
+  assert.throws(() => validateCa(Buffer.from("synthetic invalid certificate")), /project's CA certificate/);
+  const key = "sb_publishable_synthetic";
+  const adminHeaders = requestHeaders("/auth/v1/admin/users", { admin: true, data: {} }, { adminKey, key });
+  assert.ok(adminHeaders.apikey === adminKey && !Object.hasOwn(adminHeaders, "authorization"));
+  const userHeaders = requestHeaders("/rest/v1/repair_jobs", { token: "synthetic-user" }, { adminKey, key });
+  assert.ok(userHeaders.apikey === key && userHeaders.authorization === "Bearer synthetic-user");
+  assert.throws(() => requestHeaders("/rest/v1/repair_jobs", { admin: true }, { adminKey, key }), /limited/);
+  console.log("Offline self-test passed: masked handoff, modern key normalization, fail-closed validation, Auth headers and CA file.");
+  process.exit(0);
+}
+
 const local = parseEnv(await readFile(new URL("../.env.local", import.meta.url), "utf8"));
 assert.ok(local.NEXT_PUBLIC_SUPABASE_URL === api, "Project URL does not match approved development project");
 const key = local.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-const adminKey = process.env.PARTLINK_VERIFICATION_ADMIN;
-const databasePassword = process.env.PARTLINK_VERIFICATION_DB;
-const caPath = process.env.PARTLINK_VERIFICATION_CA;
-delete process.env.PARTLINK_VERIFICATION_ADMIN;
-delete process.env.PARTLINK_VERIFICATION_DB;
 assert.ok(key?.startsWith("sb_publishable_"), "Configured project publishable key required");
-assert.ok(adminKey?.startsWith("sb_secret_") && databasePassword && caPath, "Start with the masked PowerShell runner");
 
 const tooling = createRequire(new URL("../artifacts/phase5b/runtime/", import.meta.url));
 const postgres = tooling("postgres");
 const db = postgres({
-  host: "aws-1-eu-west-1.pooler.supabase.com", port: 5432, database: "postgres",
-  username: "postgres." + project, password: databasePassword, ssl: { rejectUnauthorized: true, ca: await readFile(caPath) }, max: 1, connect_timeout: 10,
+  host: poolerHost, port: 5432, database: "postgres",
+  username: "postgres." + project, password: databasePassword, ssl: { rejectUnauthorized: true, ca, servername: poolerHost }, max: 1, connect_timeout: 10,
 });
 const evidenceDir = new URL("../artifacts/phase5b-hosted/", import.meta.url);
 const runId = randomUUID();
@@ -32,16 +113,9 @@ let stage = "preflight";
 let cleanupVerified = false;
 
 async function request(path, { token, method = "GET", data, schema, admin = false } = {}) {
-  assert.ok(!admin || /^\/auth\/v1\/admin\/users(?:\/[a-f0-9-]{36})?$/.test(path), "Admin credentials are limited to synthetic user lifecycle");
   const response = await fetch(api + path, {
     method, redirect: "error", signal: AbortSignal.timeout(10000),
-    headers: {
-      apikey: admin ? adminKey : key,
-      ...(admin || token ? { authorization: "Bearer " + (admin ? adminKey : token) } : {}),
-      ...(data ? { "content-type": "application/json" } : {}),
-      ...(path.startsWith("/rest/") ? { prefer: "return=representation" } : {}),
-      ...(schema ? { "accept-profile": schema } : {}),
-    },
+    headers: requestHeaders(path, { admin, token, data, schema }, { adminKey, key }),
     body: data ? JSON.stringify(data) : undefined,
   });
   const raw = await response.text();
@@ -81,6 +155,13 @@ try {
   checks.push("Anonymous can query the empty public projection");
 
   expectStatus(await auth("settings"), 200, "Auth endpoint");
+  stage = "Auth Admin credential preflight";
+  const adminProbe = await auth("admin/users/00000000-0000-0000-0000-000000000000", { admin: true });
+  if (adminProbe.status !== 404) {
+    console.error("Auth Admin read-only probe returned HTTP " + adminProbe.status + ".");
+    throw new Error("Expected Auth Admin to authenticate and report that the reserved user ID is absent.");
+  }
+  checks.push("Auth Admin key accepted by the read-only account lookup");
   for (const role of ["consumer", "technician", "supplier", "competitor", "unrelated"]) {
     stage = "provision " + role;
     const email = "partlink-verify-" + runId + "-" + role + "@example.com";

@@ -47,7 +47,7 @@ supabase db push --remote=zfbetdpwvkszwslmcrgp
 
 The CLI must have an authorized, project-scoped management session. Stop after the dry run if any pending migration differs from the inventory. The push should record versions 20261128191441, 20261128191444 and 20261128191446 in migration history.
 
-After application, compare the recorded migration versions and inspect the expected relations, grants and policies. Confirm the public release table is empty and browser-facing reads deny private data. If the dry run or the read-only baseline differs, stop before applying. Full local Supabase gateway and Auth verification is still required before approving hosted application.
+After application, compare the recorded migration versions and inspect the expected relations, grants and policies. Confirm the public release table is empty and browser-facing reads deny private data. If the dry run or the read-only baseline differs, stop before applying. Exercise real Auth sessions and PostgREST authorization before declaring readiness for application integration.
 
 If a migration errors, stop and inspect its transaction and migration history before retrying. A rolled-back migration should be absent from history. Preserve any completed versions and ship a forward corrective migration if schema changes have already been applied. For a bad catalogue publication, retire the active release in a trusted transaction and publish a reviewed successor. Maintain the original revision and its evidence trail. Do not reset the hosted project or rewrite applied files.
 
@@ -67,3 +67,10 @@ The script calls only 127.0.0.1:54321, refuses redirects, uses the CLI's local d
 For the hosted dry run, use the direct project reference on an IPv6-capable network or the dashboard's IPv4 Session Pooler via CLI 3.4.0. Keep the connection URL in an approved credential store and out of logs. Review the three pending versions and keep seed data excluded. A read-only MCP comparison can assess expected pending versions when a CLI connection is unavailable.
 
 A separately approved hosted development test can verify login, session refresh and Data API isolation with synthetic Auth users provisioned through the Auth admin dashboard. Keep public signup and email delivery tests on a disposable stack with Mailpit. Run ordinary Data API requests with the publishable key and user tokens, scope test data to those users, and review cleanup by test account ID. Retain hosted migration history if this project is approved as the development target.
+
+
+## Hosted development status
+
+The three versions above are already applied to zfbetdpwvkszwslmcrgp. The approved IPv4 Session Pooler dry run matched the exact filenames, and authenticated MCP independently confirmed their recorded versions. Preserve the applied files and use a new forward migration for any later change.
+
+Hosted Auth and Data API run d49fb0cc-9b33-446c-9b57-16c7af323cbf passed seven groups. Independent MCP verification confirmed all 29 application tables still have RLS and are empty after cleanup. The hosted catalogue contains no seed or source records. The future hosted runner entry point is scripts/run-auth-verification.ps1. The repository launcher accepts the official project CA and masks credential entry. This completed run requires no further credential entry. Public signup and confirmation-email delivery remain separate disposable-stack checks. See the [work log](PHASE_5B_WORK_LOG.md) and [access matrix](DATABASE_ACCESS_MATRIX.md).

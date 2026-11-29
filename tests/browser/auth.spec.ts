@@ -58,6 +58,34 @@ test("registration, confirmation, and resend states", async ({ page, browserName
   await expect(page).toHaveURL(/\/onboarding$/);
 });
 
+for (const accountType of ["technician", "supplier"] as const) {
+  test(`fresh ${accountType} onboarding preserves the selected experience`, async ({ page }) => {
+    await page.goto("/auth/sign-up");
+    await enterCredentials(page, `onboarding-${accountType}@example.invalid`);
+    await page.getByLabel("Account type").selectOption(accountType);
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
+
+    await page.goto("/auth/confirm?type=email&token_hash=synthetic-confirm-token");
+    await page.getByRole("button", { name: "Confirm email" }).click();
+    await expect(page.getByRole("heading", { name: "Set up your profile" })).toBeVisible();
+    await expect(page.getByLabel("Account type")).toHaveValue(accountType);
+    await page.getByLabel("Display name").fill(`Synthetic ${accountType}`);
+    if (accountType === "supplier") {
+      await page.getByLabel("Supplier component interest (optional)").selectOption("touchpad");
+    }
+    await page.getByRole("button", { name: "Save profile" }).click();
+    await expect(page.getByRole("status")).toContainText("Profile saved");
+    await page.reload();
+    await expect(page.getByLabel("Account type")).toHaveValue(accountType);
+    await expect(page.getByLabel(/^Business name$/)).toHaveCount(0);
+    if (accountType === "supplier") {
+      await expect(page.getByLabel("Supplier component interest (optional)")).toHaveValue("touchpad");
+      await expect(page.getByText("Supplier sourcing access has not been provisioned for this account.")).toBeVisible();
+    }
+  });
+}
+
 test("verified consumer onboarding, profile persistence and logout", async ({ page, browserName }) => {
   const signInResponse = page.waitForResponse(response => new URL(response.url()).pathname === "/auth/sign-in" &&
     response.request().method() === "POST");

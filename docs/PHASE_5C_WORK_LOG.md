@@ -22,3 +22,15 @@ The hosted settings read and anonymous Data API checks passed. The catalogue end
 The 4× CPU and 1.6 Mbps direct-entry benchmark recorded median search readiness of 1,913 ms before and 2,357 ms after, with median first candidate at 2,637 ms before and 3,019 ms after. The small run transferred 62 additional bytes and made zero OCR requests in both builds. The three-second target remains open.
 
 Phase 5D planning can use the existing verified identity and profile contracts. Live email verification and explicit consent and ownership rules are prerequisites for an actual synchronization rollout.
+
+## Phase 5C.1 · 29 November 2026
+
+The project already had `http://localhost:3000` as its Site URL. With explicit approval, added `http://localhost:3000/auth/callback` as the only allowed redirect and confirmed it persisted after a reload. The ignored local environment uses the same origin. Email confirmation, the default templates and the built-in SMTP service remain in use.
+
+No eligible inbox was available. Live signup, confirmation, recovery delivery and signed-in application testing are pending. No messages or synthetic hosted accounts were created. Hosted read-only verification confirmed the project and migration versions, the account grants and owner policies, and anonymous denial on private account endpoints. The localhost smoke check verified a missing-code callback and signed-out protection under no-store headers.
+
+The production build, TypeScript, ESLint and 57 Node tests passed. The full loopback suite passed 23 Chromium checks and 22 WebKit checks. WebKit skipped the CDP-only throttling test. Fresh technician and supplier onboarding cases passed in both browsers, and supplier selection did not provision sourcing access. Desktop and mobile checks covered light, dark and system appearance, keyboard navigation, zero automated sign-in accessibility violations and no OCR requests during ordinary typed lookup or Auth screen visits.
+
+The benchmark measured median first candidate at 2,637 ms before Phase 5C, 3,019 ms in Phase 5C and 3,027 ms in the Phase 5C.1 repeat. The repeat ranged from 2,732 to 4,907 ms. Guest routes remain static, the session proxy is scoped to protected routes, and the three-second target remains open. No startup code changed.
+
+The feature delta passed credential and restricted-path scans. The proposed draft PR targets main and awaits push approval. Live email testing and explicit consent and ownership rules remain gates to a Phase 5D rollout. The local evidence is under `artifacts/phase5c-verification/`.

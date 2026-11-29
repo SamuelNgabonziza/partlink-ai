@@ -1,0 +1,24 @@
+# Phase 5C development work log
+
+## 29 November 2026
+
+Phase 5C started from `9c1b58c` on `feature/phase-5c-authentication`, following the Phase 5B merge at `d8c1205`. Codex assisted with implementation, review and verification. The approved PartLink brand tokens and Phase 4 design system provided the visual baseline after the existing Figma file hit its Starter MCP call limit.
+
+- Implemented server-managed Supabase password authentication, PKCE and token-hash callbacks, confirmation, resend, recovery, protected profile onboarding and sign-out.
+- Account-type preferences are presentation metadata. Supplier access continues to require an operator-assigned role, a supplier record and request participation under the Phase 5B policies.
+- Compared live column grants and account policies against committed SQL. The hosted migration history still lists the same three Phase 5B versions. The team performed read-only hosted checks.
+- Kept the workspace browseable while signed out. No local history, files, OCR input or repair records are sent during sign-in or onboarding.
+- The initial browser run detected a cookie-name collision. The Supabase cookie name is now provided separately from the options reused for app-owned markers.
+- Hosted email delivery and redirect setup are described in the [authentication guide](AUTHENTICATION.md). Generated reports and screenshots are stored under the existing excluded `artifacts/phase5c/` directory.
+
+## Verification results
+
+Production build, TypeScript, ESLint and 57 Node tests passed. The existing SQL security suite passed on two fresh isolated PostgreSQL 17.12 databases. The full Chromium suite passed 23 checks. The final eight targeted Auth checks passed in Chromium and mobile WebKit against a loopback Auth/Data API stub. The established WebKit desktop and mobile dark-mode audits passed in the full run. The network-throttling test is Chromium-only because it uses CDP.
+
+The final Auth suite covers scopes and protected routes, invalid credentials and network errors, registration and confirmation, recovery and reset, session renewal and expiry, logout, profile editing, supplier provisioning boundaries, keyboard activation and responsive appearance. Fixes included deferring account form input until hydration and checking the emitted cookie header across browsers.
+
+The hosted settings read and anonymous Data API checks passed. The catalogue endpoint returned 200 and the three private account endpoints returned 401. Live public signup, confirmation and recovery delivery still require approved redirect configuration and an eligible test inbox.
+
+The 4× CPU and 1.6 Mbps direct-entry benchmark recorded median search readiness of 1,913 ms before and 2,357 ms after, with median first candidate at 2,637 ms before and 3,019 ms after. The small run transferred 62 additional bytes and made zero OCR requests in both builds. The three-second target remains open.
+
+Phase 5D planning can use the existing verified identity and profile contracts. Live email verification and explicit consent and ownership rules are prerequisites for an actual synchronization rollout.

@@ -25,7 +25,7 @@ export default function About() {
     <header className="product-header">
       <Link className="product-brand" href="/about" aria-label="PartLink AI product home"><Brand /></Link>
       <nav aria-label="Product navigation">
-        <a href="#modules">Modules</a><a href="#workflow">Workflow</a>
+        <a href="#modules">Modules</a><a href="#workflow">Workflow</a><Link href="/auth/sign-in" prefetch={false}>Sign in</Link>
         <AppearanceToggle />
         <Link className="button primary" href="/" prefetch={false}>Open workspace <ArrowRight size={16} aria-hidden /></Link>
       </nav>
@@ -37,7 +37,7 @@ export default function About() {
           <h1>Find the right part.<br />Quote the repair.</h1>
           <p>A technician workspace for identifying electronics, checking component fit and turning supplier replies into clear repair quotations.</p>
           <div className="actions"><Link className="button primary" href="/" prefetch={false}>Try the workspace <ArrowRight size={17} aria-hidden /></Link>
-            <a className="button secondary" href="#workflow">See how it works</a></div>
+            <Link className="button secondary" href="/auth/sign-up" prefetch={false}>Create an account</Link></div>
           <p className="hint">This prototype uses a synthetic training catalogue.</p>
         </div>
         <Image src="/brand/circuit-workflow.svg" alt="" width={520} height={280} unoptimized />

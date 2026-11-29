@@ -1,13 +1,30 @@
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
+import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
+
+import { startAuthStub } from "../tests/fixtures/supabase-auth-stub.mjs";
 
 const require = createRequire(import.meta.url);
 const port = 3100;
+// Refuse to run against another instance, which may have real Auth configuration.
+const portCheck = createServer();
+await new Promise((resolve, reject) => {
+  portCheck.once("error", () => reject(new Error("Browser test port 3100 is already in use.")));
+  portCheck.listen(port, "127.0.0.1", resolve);
+});
+await new Promise(resolve => portCheck.close(resolve));
+const authStub = await startAuthStub();
 const server = spawn(process.execPath, [
   require.resolve("next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(port),
 ], {
-  env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },
+  env: {
+    ...process.env,
+    NEXT_TELEMETRY_DISABLED: "1",
+    NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:" + authStub.address().port,
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_synthetic-test",
+    PARTLINK_AUTH_ORIGIN: "http://127.0.0.1:" + port,
+  },
   stdio: "inherit",
   windowsHide: true,
 });
@@ -33,6 +50,7 @@ try {
   }
   if (!ready || serverStopped) throw new Error("The browser test server could not start. Build the app and check port 3100.");
   const test = spawn(process.execPath, [require.resolve("@playwright/test/cli"), "test", ...process.argv.slice(2)], {
+    env: { ...process.env, PARTLINK_AUTH_TEST_ACTIVE: "1" },
     stdio: "inherit",
     windowsHide: true,
   });
@@ -46,4 +64,5 @@ try {
 } finally {
   if (!serverStopped) server.kill();
   await closed;
+  await new Promise(resolve => authStub.close(resolve));
 }

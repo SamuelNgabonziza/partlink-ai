@@ -6,7 +6,7 @@ PartLink AI is a proposed Uganda-first platform for identifying electronics, che
 
 ## Proposed first release
 
-The FRONTIER//26 SHIP target connects AI-assisted identification, documented compatibility, a shareable supplier request, quotation and margin calculation, and user-controlled local repair history. The HP EliteBook 840 G11 is the first fixture for keyboards and touchpads. Expand by verified family and part. Supabase, supplier integrations, logistics, payments, and the full marketplace are deferred.
+The FRONTIER//26 SHIP target connects AI-assisted identification, documented compatibility, a shareable supplier request, quotation and margin calculation, and user-controlled local repair history. The HP EliteBook 840 G11 is the first fixture for keyboards and touchpads. Expand by verified family and part. Guest workflows remain local. Supplier integrations, logistics, payments, and the full marketplace are deferred.
 
 ## Run locally
 
@@ -39,4 +39,4 @@ Run `npm.cmd test`, `npm.cmd run typecheck`, and `npm.cmd run lint`. For a produ
 
 The restricted catalogue, its original compatibility tests, the research and design archives, and the dated disclosure record are retained in the owner’s local workspace. A clean checkout runs the synthetic workflow and browser tests. Full OEM fixture verification requires the separately retained local material.
 
-The [Supabase setup](supabase/README.md) and [Phase 5B plan](docs/PHASE_5B_DATABASE_PLAN.md) describe database preparation and review gates. Technical choices, thresholds, and model selection remain proposals. The [roadmap](docs/ROADMAP.md) records what must be approved before implementation or release.
+The [Supabase setup](supabase/README.md) and [Phase 5B plan](docs/PHASE_5B_DATABASE_PLAN.md) describe database preparation and review gates. The [authentication guide](docs/AUTHENTICATION.md) describes Phase 5C account setup, routes and hosted email verification. Technical choices, thresholds, and model selection remain proposals. The [roadmap](docs/ROADMAP.md) records what must be approved before implementation or release.

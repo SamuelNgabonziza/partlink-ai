@@ -196,7 +196,7 @@ export function Workspace() {
     </aside>
     <div className="app-body">
       <header className="topbar"><span className="breadcrumb">Technician workspace <small aria-hidden>›</small> <strong>{navigation.find(item => item.id === view)?.label}</strong></span>
-        <div className="actions top-actions"><a href="/about">Product site</a><AppearanceToggle /></div></header>
+        <div className="actions top-actions"><a href="/about">Product site</a><a href="/account">Account</a><AppearanceToggle /></div></header>
       <main id="main-content" tabIndex={-1} className={"content " + (view === "dashboard" ? "overview" : "")}>
         {view !== "dashboard" && <div className="heading">
           <div><h1 ref={title} tabIndex={-1}>{activeTitle}</h1>
@@ -211,7 +211,7 @@ export function Workspace() {
         {view === "dashboard" && <Dashboard data={data} onStart={startJob} onOpen={reopen} onModule={openModule} heading={title}
           onHistory={() => navigate("history")} />}
         {view === "history" && <History data={data} onOpen={reopen} onStart={() => startJob()} />}
-        {view === "settings" && <PreferencesPanel key={JSON.stringify(data.preferences)} preferences={data.preferences}
+        {view === "settings" && <><p><a className="button secondary" href="/account">Manage your account</a></p><PreferencesPanel key={JSON.stringify(data.preferences)} preferences={data.preferences}
           hasHistory={data.jobs.length > 0 || data.recent.length > 0 || Object.keys(data.manufacturerCounts).length > 0}
           onClear={() => {
             const cleared = deleteWorkspace();
@@ -228,7 +228,7 @@ export function Workspace() {
               ? { ...current, preferences }
               : { ...current, preferences, jobs: [], recent: [], manufacturerCounts: {} });
             setMessage(persisted ? "Preferences saved." : "Preferences updated for this session.");
-          }} />}
+          }} /></>}
         {view === "job" && <>
           <nav aria-label="Repair progress" className="step-nav">
             {steps.map((label, index) => <button key={label} type="button" className="step-button"

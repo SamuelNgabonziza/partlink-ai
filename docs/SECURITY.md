@@ -29,3 +29,7 @@ See the [database access matrix](DATABASE_ACCESS_MATRIX.md) for effective rights
 ## Phase 5C readiness checkpoint
 
 The hosted test used scoped synthetic accounts, a masked local Auth Admin key, a verified Session Pooler TLS connection, and real signed-in user tokens for Data API checks. The synthetic accounts and dependent records were removed. A separate MCP inspection confirmed the empty Auth and application baseline. Public signup and confirmation-email delivery remain to be tested on a disposable stack. Phase 5C can build application authentication against the verified schema after approval.
+
+## Phase 5C application authentication
+
+The Next.js server verifies Supabase identity before returning private account data or changing a profile. The account route group uses HttpOnly session cookies and private, no-store responses. The app reads assigned roles through existing RLS. The account-type preference personalizes the workspace. The server continues to enforce supplier provisioning separately. The [authentication guide](AUTHENTICATION.md) records the trust boundaries, hosted email settings, and controlled verification steps.

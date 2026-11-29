@@ -1,0 +1,99 @@
+import "server-only";
+
+import { createHash } from "node:crypto";
+import { createServerClient } from "@supabase/ssr";
+import type { User } from "@supabase/supabase-js";
+import { cache } from "react";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import type { Database } from "../database/database.generated";
+import { authConfig, sessionCookieName, sessionCookieOptions } from "./config";
+
+const recoveryCookie = "partlink-recovery";
+
+export async function serverAuth(mutable = false) {
+  const config = authConfig();
+  if (!config) return;
+  const jar = await cookies();
+  const options = sessionCookieOptions(config.origin);
+  const client = createServerClient<Database>(config.url, config.key, {
+    cookieOptions: { name: sessionCookieName, ...options },
+    global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }) },
+    cookies: {
+      getAll: () => jar.getAll(),
+      setAll(values) {
+        // The proxy rotates cookies for pages. Actions and route handlers can write directly.
+        if (mutable) for (const { name, value, options } of values) jar.set(name, value, options);
+      },
+    },
+  });
+  return {
+    client,
+    origin: config.origin,
+    hasSession: jar.getAll().some(({ name }) =>
+      name === sessionCookieName || name.startsWith(sessionCookieName + ".")),
+    hadSession: jar.has("partlink-had-session"),
+    markSession() {
+      jar.set("partlink-had-session", "1", { ...options, maxAge: 60 * 60 * 24 * 30 });
+    },
+    clearSessionMarker() {
+      jar.set("partlink-had-session", "", { ...options, maxAge: 0 });
+    },
+    async markRecovery(accessToken: string) {
+      jar.set(recoveryCookie, recoveryMarker(accessToken), { ...options, maxAge: 10 * 60 });
+    },
+    clearRecovery() {
+      jar.set(recoveryCookie, "", { ...options, maxAge: 0 });
+    },
+    async hasRecovery() {
+      const marker = jar.get(recoveryCookie)?.value;
+      if (!marker) return false;
+      // getSession reads the already-verified user's token only to bind the recovery form.
+      const { data } = await client.auth.getSession();
+      return Boolean(data.session && marker === recoveryMarker(data.session.access_token));
+    },
+  };
+}
+
+function recoveryMarker(accessToken: string) {
+  return createHash("sha256").update(accessToken).digest("base64url");
+}
+
+export async function verifiedUser(auth: NonNullable<Awaited<ReturnType<typeof serverAuth>>>) {
+  if (!auth.hasSession) return { user: null, unavailable: false };
+  try {
+    const { data, error } = await auth.client.auth.getUser();
+    return { user: data.user, unavailable: Boolean(error && (!error.status || error.status >= 500)) };
+  } catch {
+    return { user: null, unavailable: true };
+  }
+}
+
+export const requireAccount = cache(async () => {
+  const auth = await serverAuth();
+  if (!auth) redirect("/auth/sign-in?state=unavailable");
+  const { user, unavailable } = await verifiedUser(auth);
+  if (!user) {
+    const state = unavailable ? "unavailable" : auth.hasSession || auth.hadSession ? "expired" : "required";
+    redirect("/auth/sign-in?state=" + state);
+  }
+  return { auth, user };
+});
+
+export async function accountProfile(client: NonNullable<Awaited<ReturnType<typeof serverAuth>>>["client"], user: User) {
+  const [profile, roles] = await Promise.all([
+    client.from("profiles").select("display_name").eq("user_id", user.id).maybeSingle(),
+    client.from("account_roles").select("role").eq("user_id", user.id),
+  ]);
+  if (profile.error || roles.error) return;
+  const supplier = roles.data.some(({ role }) => role === "supplier");
+  const supplierProfile = supplier
+    ? await client.from("supplier_profiles").select("trading_name").eq("user_id", user.id).maybeSingle()
+    : undefined;
+  if (supplierProfile?.error) return;
+  return {
+    profile: profile.data,
+    roles: roles.data.map(({ role }) => role),
+    supplierProfile: supplierProfile?.data ?? null,
+  };
+}

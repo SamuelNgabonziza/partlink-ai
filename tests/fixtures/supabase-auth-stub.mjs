@@ -1,0 +1,142 @@
+import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
+
+const samplePassword = "Synthetic-password-5c";
+const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+
+export async function startAuthStub() {
+  const users = new Map();
+  const profiles = new Map();
+  const sessions = new Map();
+  function addUser(email, accountExperience, profile) {
+    const user = {
+      id: randomUUID(), aud: "authenticated", role: "authenticated", email,
+      app_metadata: { provider: "email", providers: ["email"] },
+      user_metadata: { account_experience: accountExperience },
+      created_at: new Date().toISOString(), email_confirmed_at: new Date().toISOString(),
+    };
+    users.set(email, { user, password: samplePassword });
+    if (profile) profiles.set(user.id, { display_name: profile });
+    return user;
+  }
+  addUser("consumer@example.invalid", "consumer");
+  let pendingConfirmation;
+  addUser("technician@example.invalid", "technician", "Test Technician");
+  const supplier = addUser("supplier@example.invalid", "supplier", "Test Supplier");
+  addUser("renew@example.invalid", "consumer", "Refresh Account");
+  addUser("recover@example.invalid", "consumer", "Recovery Account");
+  const roles = new Map([[supplier.id, ["supplier"]]]);
+  let tradingName = "Synthetic Supply";
+
+  function session(user, short = false) {
+    const sessionId = randomUUID();
+    const exp = Math.floor(Date.now() / 1000) + (short ? 2 : 3600);
+    const access_token = [encode({ alg: "HS256", typ: "JWT" }), encode({ sub: user.id, exp, session_id: sessionId }), "test"].join(".");
+    const refresh_token = randomUUID();
+    sessions.set(access_token, { user, refresh_token, revoked: false, requiresRefresh: short });
+    return { access_token, refresh_token, expires_in: short ? 2 : 3600, expires_at: exp, token_type: "bearer", user };
+  }
+
+  const server = createServer(async (request, response) => {
+    const json = (status, data) => {
+      response.writeHead(status, { "Content-Type": "application/json" });
+      response.end(JSON.stringify(data));
+    };
+    const error = (status, code) => json(status, { code, message: "Synthetic test response" });
+    try {
+      const url = new URL(request.url, "http://127.0.0.1");
+      const method = request.method;
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
+      const token = request.headers.authorization?.replace(/^Bearer /, "");
+      const active = sessions.get(token);
+      const user = active && !active.revoked && !active.requiresRefresh ? active.user : undefined;
+      const account = users.get(body.email);
+      switch (url.pathname) {
+        case "/auth/v1/token": {
+          const grant = url.searchParams.get("grant_type");
+          if (grant === "refresh_token") {
+            const before = [...sessions.values()].find(value => value.refresh_token === body.refresh_token && !value.revoked);
+            if (!before) return error(400, "refresh_token_not_found");
+            before.revoked = true;
+            return json(200, session(before.user));
+          }
+          if (grant === "pkce") {
+            if (!body.code_verifier || body.auth_code !== "synthetic-pkce-code") return error(400, "bad_code_verifier");
+            return json(200, session(users.get("recover@example.invalid").user));
+          }
+          if (body.email === "network@example.invalid") return error(503, "unexpected_failure");
+          if (!account || !account.user.email_confirmed_at || account.password !== body.password) return error(400, "invalid_credentials");
+          return json(200, session(account.user, body.email === "renew@example.invalid"));
+        }
+        case "/auth/v1/signup": {
+          if (!body.code_challenge || !url.searchParams.get("redirect_to")?.endsWith("/auth/callback")) return error(400, "validation_failed");
+          if (account) return error(422, "user_already_exists");
+          const created = addUser(body.email, body.data.account_experience);
+          delete created.email_confirmed_at;
+          pendingConfirmation = created;
+          return json(200, created);
+        }
+        case "/auth/v1/recover":
+        case "/auth/v1/resend":
+          if (!url.searchParams.get("redirect_to")?.endsWith("/auth/callback")) return error(400, "validation_failed");
+          return account ? json(200, {}) : error(400, "user_not_found");
+        case "/auth/v1/verify":
+          if (body.type === "recovery" && body.token_hash === "synthetic-recovery-token") {
+            return json(200, session(users.get("recover@example.invalid").user));
+          }
+          if (body.type === "email" && body.token_hash === "synthetic-confirm-token" && pendingConfirmation) {
+            const confirmed = pendingConfirmation;
+            pendingConfirmation = undefined;
+            confirmed.email_confirmed_at = new Date().toISOString();
+            return json(200, session(confirmed));
+          }
+          return error(400, "otp_expired");
+        case "/auth/v1/user":
+          if (!user) return error(401, "session_not_found");
+          if (method === "PUT") {
+            if (body.data) Object.assign(user.user_metadata, body.data);
+            if (body.password) users.get(user.email).password = body.password;
+          }
+          return json(200, user);
+        case "/auth/v1/logout":
+          if (!user) return error(401, "session_not_found");
+          active.revoked = true;
+          return json(200, {});
+        case "/rest/v1/account_roles":
+          if (!user || method !== "GET") return error(403, "42501");
+          return json(200, (roles.get(user.id) ?? []).map(role => ({ role })));
+        case "/rest/v1/supplier_profiles":
+          if (!user || !roles.get(user.id)?.includes("supplier")) return error(403, "42501");
+          if (method === "PATCH") {
+            if (url.searchParams.get("user_id") !== "eq." + user.id || Object.keys(body).join() !== "trading_name") {
+              return error(403, "42501");
+            }
+            tradingName = body.trading_name;
+            return json(200, { trading_name: tradingName });
+          }
+          return json(200, [{ trading_name: tradingName }]);
+        case "/rest/v1/profiles":
+          if (!user) return error(403, "42501");
+          if (method === "GET") {
+            const profile = profiles.get(user.id);
+            return json(200, profile ? [profile] : []);
+          }
+          if (Object.keys(body).join() !== "display_name" ||
+            (method === "PATCH" && url.searchParams.get("user_id") !== "eq." + user.id)) return error(403, "42501");
+          profiles.set(user.id, { display_name: body.display_name });
+          return json(200, profiles.get(user.id));
+        default:
+          return error(404, "unknown_route");
+      }
+    } catch {
+      return error(500, "stub_failure");
+    }
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  return server;
+}

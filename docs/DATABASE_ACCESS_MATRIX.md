@@ -38,3 +38,14 @@ Synthetic run d49fb0cc-9b33-446c-9b57-16c7af323cbf verified the following throug
 - Real password sign-in, identity lookup, refresh, and refresh-token denial after logout passed. All five synthetic users were removed and independent MCP queries confirmed no Auth sessions, identities, refresh tokens, or app rows remained.
 
 The hosted test left the catalogue unpopulated and verified publication denial at the client boundary. Positive catalogue publication and withdrawal were covered by the local SQL suite. Public signup and confirmation-email delivery were outside this run.
+
+## Proposed Phase 5D workspace access
+
+| Actor | Workspace access after the proposed migration |
+| --- | --- |
+| Guest or anonymous Auth session | No records and no usable write operation |
+| Permanent user with profile | Read own records, add and revise own drafts, remove content by saving a tombstone |
+| Supplier accessing another account | No access through supplier status, request sharing or invitation |
+| Signed-in user attempting owner reassignment | The Data API grants exclude the owner column from updates |
+
+The database validates ownership on reads and writes. The application also matches the session identity to the expected account on every API request. The [ownership guide](DATA_OWNERSHIP.md) covers private browser queues and intentional imports.

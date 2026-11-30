@@ -74,3 +74,7 @@ A separately approved hosted development test can verify login, session refresh 
 The three versions above are already applied to zfbetdpwvkszwslmcrgp. The approved IPv4 Session Pooler dry run matched the exact filenames, and authenticated MCP independently confirmed their recorded versions. Preserve the applied files and use a new forward migration for any later change.
 
 Hosted Auth and Data API run d49fb0cc-9b33-446c-9b57-16c7af323cbf passed seven groups. Independent MCP verification confirmed all 29 application tables still have RLS and are empty after cleanup. The hosted catalogue contains no seed or source records. The future hosted runner entry point is scripts/run-auth-verification.ps1. The repository launcher accepts the official project CA and masks credential entry. This completed run requires no further credential entry. Public signup and confirmation-email delivery remain separate disposable-stack checks. See the [work log](PHASE_5B_WORK_LOG.md) and [access matrix](DATABASE_ACCESS_MATRIX.md).
+
+## Phase 5D approval checkpoint
+
+The next proposed migration is `20261129144446_partlink_workspace_sync.sql`. It adds the owner-only private workspace table and the compare-and-save RPC. It contains schema operations only. Local PostgreSQL 17 replayed the four-migration chain twice. Approval for the three Phase 5B migrations does not cover this change. A new hosted dry run should list this one file. The migration and controlled signed-in app verification each require approval. See the [synchronization guide](CLOUD_SYNCHRONISATION.md).

@@ -6,12 +6,13 @@ import { catalogue } from "../../src/workflow/demo-catalogue";
 import { emptyWorkspace, workspaceKey } from "../../src/workflow/storage";
 
 test.use({ trace: "off" });
-test.skip(process.env.PARTLINK_AUTH_TEST_ACTIVE !== "1", "Requires isolated loopback Auth and Data API fixtures");
+const hostedRun = process.env.PARTLINK_HOSTED_SYNC_RUN;
+test.skip(process.env.PARTLINK_AUTH_TEST_ACTIVE !== "1" && !hostedRun, "Requires a workspace verification runner");
 
 async function login(page: Page, email: string) {
   await page.goto("/auth/sign-in");
   await page.getByLabel("Email address").fill(email);
-  await page.getByLabel(/^Password$/).fill("Synthetic-password-5c");
+  await page.getByLabel(/^Password$/).fill(hostedRun ? process.env.PARTLINK_SYNTHETIC_PASSWORD! : "Synthetic-password-5c");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/account$/);
 }
@@ -24,9 +25,11 @@ async function workspace(page: Page, view: "history" | "settings") {
 
 test("consented import, offline edit, conflict, cross-device history, account switch and deletion", async ({ page, context, browser, browserName }) => {
   test.setTimeout(150_000);
-  const account = "sync-" + browserName + "-a@example.invalid";
-  const otherAccount = "sync-" + browserName + "-b@example.invalid";
-  const artifacts = "artifacts/phase5d/";
+  const prefix = hostedRun ? "partlink-5d1-" + hostedRun : "sync-" + browserName;
+  const domain = hostedRun ? "@example.com" : "@example.invalid";
+  const account = prefix + "-a" + domain;
+  const otherAccount = prefix + "-b" + domain;
+  const artifacts = hostedRun ? "artifacts/phase5d-verification/" + hostedRun + "/" : "artifacts/phase5d/";
   await mkdir(artifacts, { recursive: true });
   const metrics: Promise<{ method: string; status: number; sent: number; received: number }>[] = [];
   const posts: string[] = [];
@@ -135,11 +138,13 @@ test("consented import, offline edit, conflict, cross-device history, account sw
     await expect(device.getByText("No repairs saved to this account yet.")).toBeVisible();
     expect(await page.evaluate(key => localStorage.getItem(key), workspaceKey)).toBe(JSON.stringify(guest));
     expect(ocr).toBe(0);
-    await writeFile(artifacts + browserName + "-sync-requests.json", JSON.stringify({ mode: "loopback simulated Supabase", ocr, responses: await Promise.all(metrics) }, null, 2));
+    const mode = hostedRun ? "loopback app with hosted development Supabase" : "loopback simulated Supabase";
+    await writeFile(artifacts + browserName + "-sync-requests.json", JSON.stringify({ mode, ocr, responses: await Promise.all(metrics) }, null, 2));
   } finally { await second.close(); }
 });
 
 test("a server-side recovery callback suspends the previously signed-in workspace in another tab", async ({ page, context, browserName }) => {
+  test.skip(Boolean(hostedRun), "Uses a fixture-issued recovery code");
   await login(page, "sync-" + browserName + "-a@example.invalid");
   await workspace(page, "settings");
   const recovery = await context.newPage();

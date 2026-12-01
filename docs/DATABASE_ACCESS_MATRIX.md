@@ -39,13 +39,14 @@ Synthetic run d49fb0cc-9b33-446c-9b57-16c7af323cbf verified the following throug
 
 The hosted test left the catalogue unpopulated and verified publication denial at the client boundary. Positive catalogue publication and withdrawal were covered by the local SQL suite. Public signup and confirmation-email delivery were outside this run.
 
-## Proposed Phase 5D workspace access
+## Hosted Phase 5D.1 workspace access
 
-| Actor | Workspace access after the proposed migration |
+| Actor | Workspace access on the development project |
 | --- | --- |
 | Guest or anonymous Auth session | No records and no usable write operation |
-| Permanent user with profile | Read own records, add and revise own drafts, remove content by saving a tombstone |
+| Permanent user with profile | Read own records. Create, revise or save a tombstone through the revision-checked RPC. |
 | Supplier accessing another account | No access through supplier status, request sharing or invitation |
-| Signed-in user attempting owner reassignment | The Data API grants exclude the owner column from updates |
+| Signed-in user attempting a direct table write | PostgreSQL denies inserts, updates and deletes, including changes to the user's own rows. |
+| Private function owner | RLS limits writes to the permanent account in the session. The role has column grants for inserts and updates, and clients have no membership in it. |
 
 The database validates ownership on reads and writes. The application also matches the session identity to the expected account on every API request. The [ownership guide](DATA_OWNERSHIP.md) covers private browser queues and intentional imports.

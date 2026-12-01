@@ -4,6 +4,27 @@ insert into auth.users (id) values
 insert into public.profiles (user_id, display_name) values
   ('10000000-0000-0000-0000-000000000001', 'Synthetic A'), ('20000000-0000-0000-0000-000000000002', 'Synthetic B');
 
+do $$
+declare
+  client_role text;
+begin
+  foreach client_role in array array['anon', 'authenticated', 'service_role'] loop
+    if pg_has_role(client_role, 'partlink_workspace_writer', 'MEMBER')
+      or has_any_column_privilege(client_role, 'public.workspace_records', 'INSERT, UPDATE, REFERENCES')
+      or has_table_privilege(client_role, 'public.workspace_records', 'DELETE, TRUNCATE, TRIGGER') then
+      raise exception 'Unexpected workspace write privileges for %', client_role;
+    end if;
+  end loop;
+end
+$$;
+
+set local role partlink_workspace_writer;
+do $$
+begin
+  if not row_security_active('public.workspace_records') then raise exception 'Writer bypasses RLS'; end if;
+end
+$$;
+
 set local role anon;
 do $$
 begin
@@ -26,6 +47,7 @@ declare
   draft constant jsonb := '{"version":1,"job":{"draft":{"quote":{"unitCost":"12000","partsCharge":"20000"}}}}';
   updated constant jsonb := '{"version":1,"job":{"draft":{"quote":{"unitCost":"12000","partsCharge":"24000"}}}}';
   response jsonb;
+  saved_update jsonb;
 begin
   response := public.sync_workspace_record(actor, 'repair', 'draft', 0, first_op, draft);
   if response->>'status' <> 'saved' or response->'record'->>'revision' <> '1' then raise exception 'Create failed'; end if;
@@ -36,6 +58,22 @@ begin
     raise exception 'Create duplicate overwrote an existing job';
   end if;
   begin
+    update public.workspace_records set payload = updated where record_id = 'draft';
+    raise exception 'Owner could update directly';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.workspace_records (kind, record_id, revision, last_operation, payload)
+      values ('repair', 'direct', 10, second_op, draft);
+    raise exception 'Owner could insert directly';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.workspace_records where record_id = 'draft';
+    raise exception 'Owner could delete directly';
+  exception when insufficient_privilege then null;
+  end;
+  begin
     perform public.sync_workspace_record(actor, 'repair', 'draft', 1, second_op, '{"invalid":"draft"}');
     raise exception 'Invalid record accepted';
   exception when check_violation then null;
@@ -43,16 +81,34 @@ begin
   if not exists (select from public.workspace_records where record_id = 'draft' and revision = 1 and payload = draft) then
     raise exception 'Failed write damaged the aggregate';
   end if;
-  if public.sync_workspace_record(actor, 'repair', 'draft', 1, second_op, updated)->>'status' <> 'saved' then
+  saved_update := public.sync_workspace_record(actor, 'repair', 'draft', 1, second_op, updated);
+  if saved_update->>'status' is distinct from 'saved' or saved_update->'record'->>'revision' is distinct from '2' then
     raise exception 'Update failed';
   end if;
-  if public.sync_workspace_record(actor, 'repair', 'draft', 1, gen_random_uuid(), draft)->>'status' <> 'conflict' then
-    raise exception 'A stale edit replaced the current revision';
+  if public.sync_workspace_record(actor, 'repair', 'draft', 1, second_op, updated) is distinct from saved_update then
+    raise exception 'Update replay changed the row';
+  end if;
+  response := jsonb_build_object('status', 'conflict', 'record', saved_update->'record');
+  if public.sync_workspace_record(actor, 'repair', 'draft', 1, gen_random_uuid(), draft) is distinct from response
+    or public.sync_workspace_record(actor, 'repair', 'draft', 1, gen_random_uuid(), null) is distinct from response
+    or public.sync_workspace_record(actor, 'repair', 'draft', 1, second_op, draft) is distinct from response then
+    raise exception 'Stale or mismatched operation did not return the current row';
+  end if;
+  if not exists (select from public.workspace_records where record_id = 'draft'
+    and revision = 2 and last_operation = second_op and payload = updated) then
+    raise exception 'Rejected operation changed the stored repair';
   end if;
   perform set_config('request.jwt.claims', jsonb_build_object('sub', other, 'is_anonymous', false)::text, true);
   if exists (select from public.workspace_records) then raise exception 'Other accounts can read the repair'; end if;
-  update public.workspace_records set payload = updated where record_id = 'draft';
-  if found then raise exception 'Other accounts can mutate the repair'; end if;
+  begin
+    update public.workspace_records set payload = updated where record_id = 'draft';
+    raise exception 'Other accounts could update directly';
+  exception when insufficient_privilege then null;
+  end;
+  if public.sync_workspace_record(other, 'repair', 'draft', 2, deletion, null) is distinct from
+    '{"status":"conflict","record":null}'::jsonb then
+    raise exception 'Other account saw or changed a private row through the RPC';
+  end if;
   begin
     perform public.sync_workspace_record(actor, 'repair', 'draft', 2, deletion, null);
     raise exception 'Other accounts can impersonate the owner';

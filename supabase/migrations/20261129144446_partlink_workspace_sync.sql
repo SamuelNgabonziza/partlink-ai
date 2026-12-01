@@ -16,27 +16,60 @@ create index workspace_records_active on public.workspace_records (owner_id, kin
 alter table public.workspace_records enable row level security;
 revoke all on public.workspace_records from public, anon, authenticated, service_role;
 grant select on public.workspace_records to authenticated;
+
+-- The function owner is subject to RLS and never owns the table. Roles are
+-- cluster-wide, so a second database replay may find the role already present.
+do $$
+begin
+  if not exists (select from pg_roles where rolname = 'partlink_workspace_writer') then
+    create role partlink_workspace_writer nologin noinherit nobypassrls;
+  end if;
+  if exists (
+    select from pg_roles where rolname = 'partlink_workspace_writer' and
+      (rolcanlogin or rolinherit or rolbypassrls or rolsuper or rolcreaterole or rolcreatedb or rolreplication)
+  ) or exists (
+    select from pg_auth_members where member = 'partlink_workspace_writer'::regrole
+      or (roleid = 'partlink_workspace_writer'::regrole and member <> 'postgres'::regrole)
+  ) then
+    raise exception 'Unsafe existing workspace writer role';
+  end if;
+end
+$$;
+grant partlink_workspace_writer to postgres with inherit false, set true;
+grant usage on schema public, partlink_internal to partlink_workspace_writer;
+
+-- Bind the Supabase Auth functions while defining the expression. Both roles
+-- use their existing EXECUTE rights; the writer needs no managed-schema grant.
+create function partlink_internal.workspace_account() returns uuid
+language sql stable security invoker set search_path = ''
+return case when (auth.jwt()->>'is_anonymous') is distinct from 'true' then auth.uid() end;
+revoke all on function partlink_internal.workspace_account() from public, anon, authenticated, service_role;
+grant execute on function partlink_internal.workspace_account() to authenticated, partlink_workspace_writer;
+
+grant select on public.workspace_records to partlink_workspace_writer;
 grant insert (kind, record_id, revision, last_operation, payload),
-  update (revision, last_operation, payload) on public.workspace_records to authenticated;
-create policy workspace_records_owner on public.workspace_records for all to authenticated
-  using (owner_id = (select auth.uid()) and (select auth.jwt()->>'is_anonymous') is distinct from 'true')
-  with check (owner_id = (select auth.uid()) and (select auth.jwt()->>'is_anonymous') is distinct from 'true');
+  update (revision, last_operation, payload) on public.workspace_records to partlink_workspace_writer;
+create policy workspace_records_read on public.workspace_records for select to authenticated
+  using (owner_id = (select partlink_internal.workspace_account()));
+create policy workspace_records_owner on public.workspace_records for all to partlink_workspace_writer
+  using (owner_id = (select partlink_internal.workspace_account()))
+  with check (owner_id = (select partlink_internal.workspace_account()));
 create trigger touch_updated_at before update on public.workspace_records
   for each row execute function partlink_internal.touch_updated_at();
 
 -- Each write commits a complete aggregate, or returns the current version without changing it.
 -- A tombstone retains revision/idempotency state while dropping all user content.
-create function public.sync_workspace_record(
+create function partlink_internal.sync_workspace_record(
   account uuid, record_kind text, record_key text, base_revision integer, operation_id uuid, workspace_payload jsonb
 ) returns jsonb
-language plpgsql security invoker set search_path = ''
+language plpgsql security definer set search_path = '' set row_security = on
 as $$
 declare
-  actor uuid := auth.uid();
+  actor uuid := partlink_internal.workspace_account();
   saved public.workspace_records%rowtype;
   applied boolean := false;
 begin
-  if actor is null or actor is distinct from account or auth.jwt()->>'is_anonymous' = 'true' then
+  if actor is null or actor is distinct from account then
     raise insufficient_privilege using message = 'Account session changed';
   end if;
   if base_revision is null or base_revision < 0 or base_revision >= 2147483647 or operation_id is null then
@@ -69,6 +102,22 @@ begin
   );
 end
 $$;
+revoke all on function partlink_internal.sync_workspace_record(uuid, text, text, integer, uuid, jsonb)
+  from public, anon, authenticated, service_role;
+grant execute on function partlink_internal.sync_workspace_record(uuid, text, text, integer, uuid, jsonb)
+  to authenticated;
+grant create on schema partlink_internal to partlink_workspace_writer;
+alter function partlink_internal.sync_workspace_record(uuid, text, text, integer, uuid, jsonb)
+  owner to partlink_workspace_writer;
+revoke create on schema partlink_internal from partlink_workspace_writer;
+
+-- The SQL-standard body binds the private function at definition time. Callers
+-- can use this API without USAGE on the internal schema or any table write grant.
+create function public.sync_workspace_record(
+  account uuid, record_kind text, record_key text, base_revision integer, operation_id uuid, workspace_payload jsonb
+) returns jsonb
+language sql security invoker set search_path = ''
+return partlink_internal.sync_workspace_record(account, record_kind, record_key, base_revision, operation_id, workspace_payload);
 revoke all on function public.sync_workspace_record(uuid, text, text, integer, uuid, jsonb)
   from public, anon, authenticated, service_role;
 grant execute on function public.sync_workspace_record(uuid, text, text, integer, uuid, jsonb) to authenticated;

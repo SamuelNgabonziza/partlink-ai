@@ -1,0 +1,2 @@
+# Keep the reviewed workspace migration checksum reproducible on Windows.
+supabase/migrations/20261129144446_partlink_workspace_sync.sql text eol=lf

@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, ClipboardCheck, Focus, Radar, Wrench } from "lucide-react";
@@ -7,12 +6,13 @@ import { AppearanceToggle } from "../../components/appearance";
 import { Brand } from "../../components/brand";
 import { ModuleCards } from "../../components/module-cards";
 import { ProfileMenu } from "../../components/profile-menu";
+import { publicMetadata } from "../seo";
 import "./landing.css";
 
-export const metadata: Metadata = {
-  title: "PartLink AI | Identify. Verify. Source. Repair.",
-  description: "A local-first workflow for electronics repair technicians.",
-};
+export const metadata = publicMetadata(
+  "/about", "About PartLink AI | Device Identification and Repair",
+  "See how PartLink AI uses browser-local label recognition, evidence-based compatibility checks and repair quotations in a demo with synthetic catalogue records.",
+);
 
 const workflow = [
   { Icon: Focus, title: "Identify", description: "Search by model or part number, or read a device label in your browser. Confirm the match yourself." },

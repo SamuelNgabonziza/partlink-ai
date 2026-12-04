@@ -6,7 +6,7 @@ import "./design.css";
 const restoreAppearance = 'try{var t=localStorage.getItem("partlink.appearance");if(t==="light"||t==="dark")document.documentElement.dataset.appearance=t}catch{}';
 
 export const metadata: Metadata = {
-  title: "PartLink AI | Technician workspace",
+  title: "PartLink AI | Repair workspace",
   description: "A local workspace for device identification, compatibility and repair estimates.",
   robots: { index: false, follow: false },
   icons: { icon: "/brand/favicon.svg", apple: "/brand/app-192.png" },

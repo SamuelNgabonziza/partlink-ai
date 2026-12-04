@@ -20,7 +20,7 @@ export async function proxy(request: NextRequest) {
       },
     },
   });
-  // Refresh before protected rendering. Identity is checked independently in the server page/action.
+  // Refresh before session-aware rendering. Pages and actions validate identity independently.
   await client.auth.getSession().catch(() => undefined);
   response.headers.set("Cache-Control", "private, no-store");
   return response;
@@ -28,7 +28,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // POST actions validate their own sessions and can persist refreshed cookies.
-  matcher: [{ source: "/account/:path*", missing: [{ type: "header", key: "next-action" }] },
+  matcher: ["/", "/about", "/guest",
+    { source: "/account/:path*", missing: [{ type: "header", key: "next-action" }] },
     { source: "/onboarding", missing: [{ type: "header", key: "next-action" }] },
-    { source: "/auth/reset", missing: [{ type: "header", key: "next-action" }] }],
+    { source: "/auth/:screen(sign-in|sign-up|forgot|verify|confirm|reset)", missing: [{ type: "header", key: "next-action" }] }],
 };

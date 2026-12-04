@@ -3,6 +3,9 @@
 .sync-banner small { display: block; color: var(--muted); overflow-wrap: anywhere; }
 .sync-banner [role="status"] { color: var(--muted); font-size: .875rem; }
 .sync-banner > div:first-child { min-width: 0; }
+.sync-banner strong { overflow-wrap: anywhere; }
+.account-save { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.account-save p { margin: 0; }
 .sync-import { max-height: min(88vh, 730px); overflow: auto; }
 .sync-import fieldset { min-width: 0; }
 .sync-import .check { align-items: start; margin: 6px 0; }

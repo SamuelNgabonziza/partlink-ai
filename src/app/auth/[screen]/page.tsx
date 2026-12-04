@@ -9,7 +9,7 @@ import {
 } from "../../../auth/actions";
 import { googleSignInEnabled } from "../../../auth/config";
 import { confirmationType, linkToken } from "../../../auth/input";
-import { requireAccount } from "../../../auth/server";
+import { currentAccount, requireAccount } from "../../../auth/server";
 import { experienceField } from "../../../auth/profile-fields";
 
 const screenTitles: Record<string, string> = {
@@ -51,6 +51,7 @@ export default async function AuthPage({ params, searchParams }: {
   params: Promise<{ screen: string }>; searchParams: Promise<Query>;
 }) {
   const [{ screen }, query] = await Promise.all([params, searchParams]);
+  if ((screen === "sign-in" || screen === "sign-up") && await currentAccount()) redirect("/account/workspace");
   switch (screen) {
     case "sign-in": {
       const state = typeof query.state === "string" && Object.hasOwn(signInMessages, query.state)

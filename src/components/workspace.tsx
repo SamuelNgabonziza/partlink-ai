@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { Activity, ArrowRight, Bookmark, Camera, Check, Clock3, HardDrive, Laptop, LayoutGrid, Plus, Search, Settings, Wrench } from "lucide-react";
 import { catalogue, describeModel } from "../workflow/demo-catalogue.ts";
@@ -45,22 +46,23 @@ function recordNavigation(view: View, step: Step) {
   window.history.pushState(null, "", window.location.pathname + window.location.search + path);
 }
 
-export function Workspace() {
+export function Workspace({ accountMenu }: { accountMenu?: ReactNode }) {
   const { data, error } = useWorkspace();
-  return <RepairWorkspace data={data} error={error} update={updateWorkspace} />;
+  return <RepairWorkspace data={data} error={error} update={updateWorkspace} accountMenu={accountMenu} />;
 }
 
 type AccountControls = {
-  banner: ReactNode; settings: ReactNode; canSave: boolean;
+  banner: ReactNode; settings: ReactNode; canSave: boolean; label: string;
   base: (id: string) => number;
   assessed: (id: string) => boolean;
   save: (job: SavedJob, version: number, assessed: boolean) => void;
   saveDevice: (id: string) => void;
+  deviceStatus: (id: string) => string;
   renderHistory: (open: (job: SavedJob) => void, start: () => void) => ReactNode;
 };
 
-export function RepairWorkspace({ data, error, update, account }: {
-  data: WorkspaceData; error: string; update: typeof updateWorkspace; account?: AccountControls;
+export function RepairWorkspace({ data, error, update, account, accountMenu }: {
+  data: WorkspaceData; error: string; update: typeof updateWorkspace; account?: AccountControls; accountMenu?: ReactNode;
 }) {
   const baseRevision = useRef(0);
   const [view, setView] = useState<View>("dashboard");
@@ -85,6 +87,8 @@ export function RepairWorkspace({ data, error, update, account }: {
     view === "history" ? "Repair history" : "Workspace settings";
 
   const visibleStep = Math.min(step, furthest) as Step;
+  const workspaceLabel = account?.label ?? "Guest workspace";
+  const deviceStatus = draft.modelId ? account?.deviceStatus(draft.modelId) : "";
   const restoreNavigation = useEffectEvent((fromHistory: boolean) => {
     const hash = window.location.hash;
     if (hash === "#main-content") return;
@@ -104,10 +108,10 @@ export function RepairWorkspace({ data, error, update, account }: {
   useEffect(() => {
     const initialNavigation = requestAnimationFrame(() => restoreNavigation(false));
     const onBackOrForward = () => restoreNavigation(true);
-    window.addEventListener("popstate", onBackOrForward);
+    window.addEventListener("hashchange", onBackOrForward);
     return () => {
       cancelAnimationFrame(initialNavigation);
-      window.removeEventListener("popstate", onBackOrForward);
+      window.removeEventListener("hashchange", onBackOrForward);
     };
   }, []);
 
@@ -231,7 +235,7 @@ export function RepairWorkspace({ data, error, update, account }: {
       document.getElementById("main-content")?.focus();
     }}>Skip to content</a>
     <aside className="sidebar">
-      <Brand sidebar />
+      <Brand sidebar={workspaceLabel} />
       <nav aria-label="Workspace navigation">
         {navigation.map(({ id, icon: Icon, label }) => <button key={id} type="button" onClick={() => navigate(id)}
           aria-current={view === id ? "page" : undefined}><Icon size={19} aria-hidden /><span>{label}</span></button>)}
@@ -242,8 +246,9 @@ export function RepairWorkspace({ data, error, update, account }: {
         <small>{account ? "Private records" : "History " + (data.preferences.remember ? "enabled" : "off")}</small></div></div>
     </aside>
     <div className="app-body">
-      <header className="topbar"><span className="breadcrumb">Technician workspace <small aria-hidden>›</small> <strong>{navigation.find(item => item.id === view)?.label}</strong></span>
-        <div className="actions top-actions"><a href="/about">Product site</a><a href="/account">Account</a><AppearanceToggle /></div></header>
+      <header className="topbar"><span className="breadcrumb">{workspaceLabel} <small aria-hidden>›</small> <strong>{navigation.find(item => item.id === view)?.label}</strong></span>
+        <div className="actions top-actions"><Link href="/about" prefetch={false}>Product site</Link>
+          {accountMenu || <Link href="/auth/sign-in" prefetch={false}>Sign in</Link>}<AppearanceToggle /></div></header>
       <main id="main-content" tabIndex={-1} className={"content " + (view === "dashboard" ? "overview" : "")}>
         {view !== "dashboard" && <div className="heading">
           <div><h1 ref={title} tabIndex={-1}>{activeTitle}</h1>
@@ -260,7 +265,7 @@ export function RepairWorkspace({ data, error, update, account }: {
           onHistory={() => navigate("history")} />}
         {view === "history" && (account ? <AccountHistoryContent render={account.renderHistory} open={reopen} start={() => startJob()} /> : <History data={data} onOpen={reopen} onStart={() => startJob()} />)}
         {view === "settings" && account?.settings}
-        {view === "settings" && !account && <><p><a className="button secondary" href="/account">Manage your account</a></p><PreferencesPanel key={JSON.stringify(data.preferences)} preferences={data.preferences}
+        {view === "settings" && !account && <><p><a className="button secondary" href="/account/workspace">Open account workspace</a></p><PreferencesPanel key={JSON.stringify(data.preferences)} preferences={data.preferences}
           hasHistory={data.jobs.length > 0 || data.recent.length > 0 || Object.keys(data.manufacturerCounts).length > 0}
           onClear={() => {
             const cleared = deleteWorkspace();
@@ -294,12 +299,19 @@ export function RepairWorkspace({ data, error, update, account }: {
             <h2 id="repair-stage-heading" ref={stage} tabIndex={-1}>{steps[visibleStep]}</h2>
             {draft.modelId && visibleStep > 0 && <span className="subtle-chip">{describeModel(draft.modelId)}</span>}
           </div>
-          {account && draft.modelId && <div className="actions">
-            <button type="button" className="button primary" disabled={!account.canSave} onClick={save}>Save repair to account</button>
-            <button type="button" className="button secondary" disabled={!account.canSave} onClick={() => {
-              try { account.saveDevice(draft.modelId); } catch (issue) { setSaveError(errorMessage(issue)); }
-            }}>Save device to account</button>
-          </div>}
+          {account && draft.modelId && <section className="account-save" aria-label="Save to your account">
+            <div className="actions">
+              <button type="button" className={visibleStep === 3 ? "button secondary" : "button primary"}
+                disabled={!account.canSave || Boolean(deviceStatus)} onClick={() => {
+                  setSaveError("");
+                  try { account.saveDevice(draft.modelId); } catch (issue) { setSaveError(errorMessage(issue)); }
+                }}>Save device to account</button>
+              <button type="button" className={visibleStep === 3 ? "button primary" : "button secondary"}
+                disabled={!account.canSave} onClick={save}>Save repair to account</button>
+              <button type="button" className="button quiet" onClick={() => navigate("history")}>View saved devices in History</button>
+            </div>
+            <p className="hint" aria-live="polite">{deviceStatus || "Saved devices appear in History on your account."}</p>
+          </section>}
           {visibleStep === 0 && <Identification key={searchSeed.revision} initialQuery={searchSeed.value} onConfirm={confirmDevice}
             ranking={account ? undefined : data.ranking} />}
           {visibleStep === 1 && <RepairStage stage={fitStage} label="compatibility" stageProps={{

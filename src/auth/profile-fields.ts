@@ -1,11 +1,6 @@
 import type { AuthField } from "../components/auth-form";
-import { experience, componentInterest, type Experience } from "./input";
-
-const labels: Record<Experience, string> = {
-  consumer: "Consumer",
-  technician: "Technician",
-  supplier: "Supplier",
-};
+import { experience, componentInterest } from "./input";
+import { experienceLabels } from "./workspace-identity";
 
 export function experienceField(value?: unknown): AuthField {
   return {
@@ -13,7 +8,7 @@ export function experienceField(value?: unknown): AuthField {
     label: "Account type",
     value: experience(value) ?? "",
     help: "This personalizes your workspace. Supplier access is granted separately.",
-    options: [{ value: "", label: "Select account type" }, ...Object.entries(labels).map(([value, label]) => ({ value, label }))],
+    options: [{ value: "", label: "Select account type" }, ...Object.entries(experienceLabels).map(([value, label]) => ({ value, label }))],
   };
 }
 

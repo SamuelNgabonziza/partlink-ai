@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { accountProfile, serverAuth, verifiedUser } from "./server";
 import { googleCallbackPath, googleSignInEnabled } from "./config";
 import {
@@ -29,6 +30,9 @@ export async function signIn(_state: FormState, form: FormData): Promise<FormSta
       if (error && connectionError(error)) return unavailable;
       return { error: "We couldn’t sign you in. Check your details or verify your email." };
     }
+    // Rotate a short-lived session while the action can still send its cookies to the browser.
+    const { data: current, error: sessionError } = await auth.client.auth.getSession();
+    if (sessionError || !current.session) return unavailable;
     auth.clearRecovery();
     auth.markSession();
   } catch {
@@ -208,5 +212,6 @@ export async function saveProfile(_state: FormState, form: FormData): Promise<Fo
   } catch {
     return unavailable;
   }
+  for (const path of ["/about", "/guest", "/account", "/account/workspace"]) revalidatePath(path);
   redirect("/account?state=saved");
 }

@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, ClipboardCheck, Focus, Radar, Wrench } from "lucide-react";
+import { currentWorkspaceIdentity } from "../../auth/server";
 import { AppearanceToggle } from "../../components/appearance";
 import { Brand } from "../../components/brand";
 import { ModuleCards } from "../../components/module-cards";
+import { ProfileMenu } from "../../components/profile-menu";
 import "./landing.css";
 
 export const metadata: Metadata = {
@@ -19,15 +21,18 @@ const workflow = [
   { Icon: Wrench, title: "Repair", description: "Turn your costs and labour into a repair estimate and review your expected margin." },
 ];
 
-export default function About() {
+export default async function About() {
+  const identity = await currentWorkspaceIdentity();
+  const workspace = identity ? "/account/workspace" : "/guest";
   return <div className="product-site">
     <a className="skip-link" href="#product-main">Skip to content</a>
     <header className="product-header">
       <Link className="product-brand" href="/about" aria-label="PartLink AI product home"><Brand /></Link>
       <nav aria-label="Product navigation">
-        <a href="#modules">Modules</a><a href="#workflow">Workflow</a><Link href="/auth/sign-in" prefetch={false}>Sign in</Link>
+        <a href="#modules">Modules</a><a href="#workflow">Workflow</a>
+        {identity ? <ProfileMenu identity={identity} /> : <Link href="/auth/sign-in" prefetch={false}>Sign in</Link>}
         <AppearanceToggle />
-        <Link className="button primary" href="/" prefetch={false}>Open workspace <ArrowRight size={16} aria-hidden /></Link>
+        <Link className="button primary" href={workspace} prefetch={false}>{identity ? "Open workspace" : "Try as guest"} <ArrowRight size={16} aria-hidden /></Link>
       </nav>
     </header>
     <main id="product-main" tabIndex={-1} className="product-main">
@@ -35,9 +40,9 @@ export default function About() {
         <div className="stack">
           <p className="eyebrow">Identify. Verify. Source. Repair.</p>
           <h1>Find the right part.<br />Quote the repair.</h1>
-          <p>A technician workspace for identifying electronics, checking component fit and turning supplier replies into clear repair quotations.</p>
-          <div className="actions"><Link className="button primary" href="/" prefetch={false}>Try the workspace <ArrowRight size={17} aria-hidden /></Link>
-            <Link className="button secondary" href="/auth/sign-up" prefetch={false}>Create an account</Link></div>
+          <p>Identify electronics, check component fit and turn supplier replies into clear repair quotations.</p>
+          <div className="actions"><Link className="button primary" href={workspace} prefetch={false}>{identity ? "Open account workspace" : "Try the workspace as a guest"} <ArrowRight size={17} aria-hidden /></Link>
+            {!identity && <Link className="button secondary" href="/auth/sign-up" prefetch={false}>Create an account</Link>}</div>
           <p className="hint">This prototype uses a synthetic training catalogue.</p>
         </div>
         <Image src="/brand/circuit-workflow.svg" alt="" width={520} height={280} unoptimized />
@@ -58,7 +63,7 @@ export default function About() {
       <section className="product-split product-future panel">
         <div className="stack"><p className="eyebrow">Future direction</p><h2>Connect technicians, device owners and suppliers</h2></div>
         <div className="stack"><p>Future work includes supplier catalogue onboarding, consumer repair requests and a marketplace for reusable components. The current workspace covers local repair workflows, manual enquiries and estimates.</p>
-          <Link className="button secondary" href="/" prefetch={false}>Open workspace <ArrowRight size={17} aria-hidden /></Link></div>
+          <Link className="button secondary" href={workspace} prefetch={false}>{identity ? "Open workspace" : "Try as guest"} <ArrowRight size={17} aria-hidden /></Link></div>
       </section>
     </main>
     <footer className="product-footer"><Brand /><p>Identify. Verify. Source. Repair.</p></footer>

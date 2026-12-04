@@ -1,7 +1,9 @@
 import { catalogue } from "./demo-catalogue.ts";
 import type { RepairDraft } from "./repair-draft.ts";
-import { isCurrency } from "./quotation.ts";
+import { isCurrency, isOfferDetails } from "./quotation.ts";
 import type { Currency } from "./quotation.ts";
+import { readRanking } from "./part-adapt.ts";
+import type { RankingPreferences } from "./part-adapt.ts";
 
 export const workspaceKey = "partlink.workspace.v1";
 const maxStorageLength = 1_000_000;
@@ -22,6 +24,7 @@ export interface Workspace {
   recent: string[];
   manufacturerCounts: Record<string, number>;
   jobs: SavedJob[];
+  ranking?: RankingPreferences | undefined;
 }
 export const emptyWorkspace: Workspace = {
   version: 1,
@@ -52,7 +55,8 @@ function validDraft(value: unknown): value is RepairDraft {
       !Object.entries(value.configuration).every(([key, item]) => key.length <= 100 && (item === null || bounded(item, 100)))) return false;
   return Array.isArray(value.offers) && value.offers.length <= 20 && value.offers.every(offer =>
     object(offer) && bounded(offer.id, 100) && bounded(offer.supplier, 80) && bounded(offer.unitCost, 18) &&
-    bounded(offer.transport, 18) && bounded(offer.note, 250) && typeof offer.simulated === "boolean" && isCurrency(offer.currency));
+    bounded(offer.transport, 18) && bounded(offer.note, 250) && typeof offer.simulated === "boolean" && isCurrency(offer.currency) &&
+    (offer.details === undefined || isOfferDetails(offer.details)));
 }
 
 const modelIds = new Set(catalogue.models.map(model => model.id));
@@ -69,7 +73,9 @@ export function readWorkspace(storage: WorkspaceStorage): Workspace {
     throw new Error("Saved preferences could not be read.");
   }
   const preferences = { remember, currency, category } as const;
-  if (!remember) return { ...emptyWorkspace, preferences };
+  const ranking = readRanking(catalogue, data.ranking);
+  const rankingState = ranking.enabled ? { ranking } : {};
+  if (!remember) return { ...emptyWorkspace, preferences, ...rankingState };
   const recent = Array.isArray(data.recent) ? [...new Set(data.recent.filter((id): id is string =>
     typeof id === "string" && modelIds.has(id)))].slice(0, 8) : [];
   const jobs = Array.isArray(data.jobs) ? data.jobs.filter((job): job is SavedJob =>
@@ -78,11 +84,13 @@ export function readWorkspace(storage: WorkspaceStorage): Workspace {
   const manufacturerCounts = Object.fromEntries(object(data.manufacturerCounts) ? Object.entries(data.manufacturerCounts)
     .filter((entry): entry is [string, number] => manufacturerIds.has(entry[0]) &&
       typeof entry[1] === "number" && Number.isInteger(entry[1]) && entry[1] > 0) : []);
-  return { version: 1, preferences, recent, manufacturerCounts, jobs };
+  return { version: 1, preferences, recent, manufacturerCounts, jobs, ...rankingState };
 }
 
 export function writeWorkspace(storage: WorkspaceStorage, workspace: Workspace): void {
-  const safe = workspace.preferences.remember ? workspace : { ...emptyWorkspace, preferences: workspace.preferences };
+  const ranking = readRanking(catalogue, workspace.ranking);
+  const clean = { ...workspace, ranking: ranking.enabled ? ranking : undefined };
+  const safe = workspace.preferences.remember ? clean : { ...emptyWorkspace, preferences: clean.preferences, ranking: clean.ranking };
   const serialized = JSON.stringify(safe);
   if (serialized.length > maxStorageLength) throw new Error("This workspace exceeds the local storage limit.");
   storage.setItem(workspaceKey, serialized);

@@ -51,7 +51,7 @@ export function buildEnquiry(draft: RepairDraft): string {
     "Preferred area: " + (draft.location.trim() || "To be agreed"),
     draft.requirements.trim() ? "Requirements: " + draft.requirements.trim() : "",
     "",
-    "Please confirm the exact part number, condition, unit price, transport cost, and quote validity.",
+    "Please confirm the exact part number, condition, quantity available, unit price, transport cost, and quote validity. Share a label photo with serial numbers covered if available.",
   ];
   return lines.filter((line, index) => line || index === 1 || index === lines.length - 2).join("\n");
 }

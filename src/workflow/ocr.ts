@@ -46,11 +46,51 @@ export function drawCrop(bitmap: ImageBitmap, margins: CropMargins, canvas: HTML
   ctx.drawImage(bitmap, x, y, width, height, 0, 0, canvas.width, canvas.height);
 }
 
-export async function recogniseLabel(canvas: HTMLCanvasElement, signal: AbortSignal) {
+function enhancedCrop(input: HTMLCanvasElement) {
+  const canvas = document.createElement("canvas");
+  canvas.width = input.width;
+  canvas.height = input.height;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return input;
+  context.drawImage(input, 0, 0);
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+  const data = pixels.data;
+  const histogram = new Uint32Array(256);
+  for (let index = 0; index < data.length; index += 4) {
+    const grey = Math.round(data[index]! * 0.2126 + data[index + 1]! * 0.7152 + data[index + 2]! * 0.0722);
+    histogram[grey] = (histogram[grey] ?? 0) + 1;
+    data[index] = grey;
+  }
+  const percentile = (fraction: number) => {
+    let count = 0;
+    for (let tone = 0; tone < histogram.length; tone++) {
+      count += histogram[tone]!;
+      if (count >= data.length / 4 * fraction) return tone;
+    }
+    return 255;
+  };
+  const low = percentile(0.005);
+  const high = percentile(0.995);
+  const darkBackground = percentile(0.5) < 112;
+  if (high - low < 12) return input;
+  for (let index = 0; index < data.length; index += 4) {
+    const grey = Math.max(0, Math.min(255, (data[index]! - low) * 255 / (high - low)));
+    const value = darkBackground ? 255 - grey : grey;
+    data[index] = data[index + 1] = data[index + 2] = value;
+  }
+  context.putImageData(pixels, 0, 0);
+  return canvas;
+}
+
+type Reading = { text: string; confidence: number };
+
+export async function recogniseLabel(canvas: HTMLCanvasElement, signal: AbortSignal,
+  shouldRetry: (read: Reading) => boolean = () => false) {
   const started = performance.now();
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(25_000)]);
   deadline.throwIfAborted();
   let worker: Awaited<ReturnType<typeof import("tesseract.js")["createWorker"]>> | undefined;
+  let first: Reading | undefined;
   let stopWaiting = () => {};
   let finished = false;
   const abort = new Promise<never>((_, reject) => {
@@ -80,10 +120,20 @@ export async function recogniseLabel(canvas: HTMLCanvasElement, signal: AbortSig
     worker = activeWorker;
     await activeWorker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
     const { data } = await activeWorker.recognize(canvas);
-    return { text: data.text, confidence: data.confidence, elapsedMs: Math.round(performance.now() - started) };
+    first = { text: data.text, confidence: data.confidence };
+    if (!shouldRetry(first)) return { ...first, passes: 1 };
+    deadline.throwIfAborted();
+    await activeWorker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
+    const second = await activeWorker.recognize(enhancedCrop(canvas));
+    const text = [...new Set([first.text.trim(), second.data.text.trim()])].join("\n");
+    return { ...first, text, passes: 2 };
   })();
   try {
-    return await Promise.race([recognition, abort, failure]);
+    const result = await Promise.race([recognition, abort, failure]);
+    return { ...result, elapsedMs: Math.round(performance.now() - started) };
+  } catch (error) {
+    if (first && !signal.aborted) return { ...first, passes: 1, elapsedMs: Math.round(performance.now() - started) };
+    throw error;
   } finally {
     finished = true;
     stopWaiting();

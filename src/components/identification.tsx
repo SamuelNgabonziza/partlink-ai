@@ -5,6 +5,7 @@ import { Camera, Focus, Laptop, Search, ShieldCheck } from "lucide-react";
 import { identifyCandidates } from "../workflow/identification.ts";
 import { catalogue } from "../workflow/demo-catalogue.ts";
 import type { CropMargins } from "../workflow/ocr.ts";
+import type { RankingPreferences } from "../workflow/part-adapt.ts";
 import { Empty, Feedback, Panel, errorMessage } from "./ui";
 
 type Candidates = ReturnType<typeof identifyCandidates>;
@@ -29,19 +30,20 @@ async function exampleLabel(): Promise<File> {
   return new File([blob], "synthetic-label.png", { type: "image/png" });
 }
 
-export function Identification({ initialQuery = "", onConfirm }: {
+export function Identification({ initialQuery = "", onConfirm, ranking }: {
   initialQuery?: string;
   onConfirm: (modelId: string, candidates?: Candidates) => void;
+  ranking?: RankingPreferences | undefined;
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [manual, setManual] = useState("");
-  const [candidates, setCandidates] = useState<Candidates | null>(() => initialQuery ? identifyCandidates(catalogue, initialQuery) : null);
+  const [candidates, setCandidates] = useState<Candidates | null>(() => initialQuery ? identifyCandidates(catalogue, initialQuery, { ranking }) : null);
   const [image, setImage] = useState<ImageBitmap | null>(null);
   const [imageTools, setImageTools] = useState<typeof import("../workflow/ocr.ts") | null>(null);
   const [margins, setMargins] = useState<CropMargins>(noCrop);
   const [reading, setReading] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const [scan, setScan] = useState<{ confidence: number; elapsedMs: number } | null>(null);
+  const [scan, setScan] = useState<{ confidence: number; elapsedMs: number; passes: number } | null>(null);
   const [issue, setIssue] = useState("");
   const [status, setStatus] = useState("");
   const preview = useRef<HTMLCanvasElement>(null);
@@ -96,10 +98,14 @@ export function Identification({ initialQuery = "", onConfirm }: {
     setScan(null);
     setCandidates(null);
     try {
-      const result = await imageTools.recogniseLabel(preview.current, controller.signal);
+      const result = await imageTools.recogniseLabel(preview.current, controller.signal, read => {
+        const first = identifyCandidates(catalogue, read.text, { source: "ocr" });
+        const hasFieldLabel = /\b(?:MODEL|PART|P\s*\/\s*N)\b/i.test(read.text);
+        return read.confidence < 65 || !hasFieldLabel || first.needsReview || !first.models.some(item => item.strength === "identifier");
+      });
       if (controller.signal.aborted) return;
-      setScan({ confidence: result.confidence, elapsedMs: result.elapsedMs });
-      setCandidates(identifyCandidates(catalogue, result.text));
+      setScan({ confidence: result.confidence, elapsedMs: result.elapsedMs, passes: result.passes });
+      setCandidates(identifyCandidates(catalogue, result.text, { source: "ocr", ranking }));
     } catch {
       if (!controller.signal.aborted) setIssue("Label reading did not finish. Check the connection, retry this crop, or use typed search.");
     } finally {
@@ -126,7 +132,7 @@ export function Identification({ initialQuery = "", onConfirm }: {
             setStatus("Scan cancelled. Your crop is still here.");
           }
           setScan(null);
-          setCandidates(identifyCandidates(catalogue, query));
+          setCandidates(identifyCandidates(catalogue, query, { ranking }));
         }}>
           <label>Model, part number or request
             <input className="focus-search" name="catalogue-query" autoComplete="off" spellCheck={false} type="search" value={query}
@@ -137,7 +143,7 @@ export function Identification({ initialQuery = "", onConfirm }: {
         </form>
         <form className="stack divider" onSubmit={event => {
           event.preventDefault();
-          if (manual) onConfirm(manual);
+          if (manual) onConfirm(manual, candidates?.models.some(item => item.id === manual) ? candidates : undefined);
         }}>
           <label>Choose manually
             <select required value={manual} onChange={event => setManual(event.target.value)}>
@@ -195,14 +201,18 @@ export function Identification({ initialQuery = "", onConfirm }: {
       <div role="status" className="candidate-summary">
         <span className="sr-only">{candidates.models.length === 1 ? "One model matched." :
           candidates.models.length > 1 ? candidates.models.length + " models matched." : "No matching models."}</span>
-        {scan && <p>OCR score {Math.round(scan.confidence)} / 100 · {scan.elapsedMs} ms. Check the label even if the scan found one candidate.</p>}
+        {scan && <p>First-pass OCR score {Math.round(scan.confidence)} / 100 · {scan.elapsedMs} ms. {scan.passes === 2 && "An enhanced crop was also checked. "}Verify the printed identifiers.</p>}
         {candidates.ambiguous && <p>Several identifiers matched. Choose the one you can verify.</p>}
+        {!candidates.ambiguous && candidates.needsReview && <p>This suggestion needs a check against the printed label.</p>}
         {candidates.parts.length > 0 && <p>Part identifiers: {candidates.parts.map(part => part.partNumber).join(", ")}.</p>}
+        {candidates.partMatches.some(item => item.method === "ocr-correction") && <p>Possible OCR correction: {candidates.partMatches.filter(item => item.method === "ocr-correction").map(item => item.part.partNumber).join(", ")}. Verify each character.</p>}
       </div>
       {candidates.models.length ? <ul className="item-list">
         {candidates.models.map(candidate => <li key={candidate.id}>
           <span><strong>{candidate.label}</strong><small>{candidate.strength === "identifier" ? "Catalogue identifier match" :
-            candidate.strength === "short-token" ? "Short identifier · verify label" : "Part reference · verify model"}</small></span>
+            candidate.strength === "ocr-correction" ? "Possible OCR correction · verify label" :
+              candidate.strength === "short-token" ? "Short identifier · verify label" : "Part reference · verify model"}</small>
+            {candidate.learned && <small>{candidate.learned === "correction" ? "Ranked using your confirmed correction" : "Ranked using your manufacturer preference"}</small>}</span>
           <button className="button secondary" onClick={() => onConfirm(candidate.id, candidates)}>Confirm {candidate.label}</button>
         </li>)}
       </ul> : <Empty>No model matched the demo catalogue. Try a full identifier or choose a device manually.</Empty>}

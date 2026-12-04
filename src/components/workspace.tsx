@@ -7,6 +7,8 @@ import { catalogue, describeModel } from "../workflow/demo-catalogue.ts";
 import { newRepair } from "../workflow/repair-draft.ts";
 import type { RepairDraft } from "../workflow/repair-draft.ts";
 import type { identifyCandidates } from "../workflow/identification.ts";
+import { defaultRanking, learnCorrection } from "../workflow/part-adapt.ts";
+import type { RankingPreferences } from "../workflow/part-adapt.ts";
 import { calculateQuote, currencies, formatMoney, isCurrency, parseQuantity } from "../workflow/quotation.ts";
 import { rememberDevice, saveRepair } from "../workflow/storage.ts";
 import type { Preferences, SavedJob, Workspace as WorkspaceData } from "../workflow/storage.ts";
@@ -76,6 +78,7 @@ export function RepairWorkspace({ data, error, update, account }: {
   const [message, setMessage] = useState("");
   const [saveError, setSaveError] = useState("");
   const [searchSeed, setSearchSeed] = useState({ value: "", revision: 0 });
+  const [partSuggestions, setPartSuggestions] = useState<string[]>([]);
   const title = useRef<HTMLHeadingElement>(null);
   const stage = useRef<HTMLHeadingElement>(null);
   const activeTitle = view === "dashboard" ? "Repair workspace" : view === "job" ? "Repair job" :
@@ -127,6 +130,7 @@ export function RepairWorkspace({ data, error, update, account }: {
     setJobId("");
     baseRevision.current = 0;
     setFitChecked(false);
+    setPartSuggestions([]);
     setDraft({ ...newRepair(data.preferences.currency, data.preferences.category), modelId: modelId ?? "" });
     setSearchSeed(previous => ({ value: query, revision: previous.revision + 1 }));
     setFurthest(modelId ? 1 : 0);
@@ -147,15 +151,25 @@ export function RepairWorkspace({ data, error, update, account }: {
 
   function confirmDevice(modelId: string, candidates?: Candidates) {
     setFitChecked(false);
-    const matched = candidates?.parts.filter(part => catalogue.assertions.some(assertion => assertion.partId === part.id &&
-      catalogue.variants.some(variant => variant.id === assertion.variantId && variant.modelId === modelId)));
+    const matched = candidates?.partMatches.filter(({ part, method }) => (candidates.source === "ocr" || method === "exact") &&
+      catalogue.assertions.some(assertion => assertion.partId === part.id &&
+        catalogue.variants.some(variant => variant.id === assertion.variantId && variant.modelId === modelId))).map(item => item.part);
     const suggested = matched?.length === 1 ? matched[0] : undefined;
     const category = candidates?.category;
     const defaults = newRepair(data.preferences.currency, category ?? data.preferences.category);
-    setDraft({ ...defaults, modelId, componentId: suggested?.componentId ?? defaults.componentId, partId: suggested?.id ?? "" });
+    setPartSuggestions(candidates?.source === "ocr" ? matched?.map(part => part.id) ?? [] : []);
+    setDraft({ ...defaults, modelId, componentId: suggested?.componentId ?? defaults.componentId,
+      partId: candidates?.source === "typed" ? suggested?.id ?? "" : "" });
     // Return to a fresh fit check if the device is selected again.
     setFurthest(1);
-    update(current => rememberDevice(current, modelId));
+    update(current => {
+      const remembered = rememberDevice(current, modelId);
+      if (account || !current.ranking?.enabled || !candidates) return remembered;
+      const chosen = candidates.models.find(candidate => candidate.id === modelId);
+      const peers = candidates.models.filter(candidate => candidate.strength === chosen?.strength).map(candidate => candidate.id);
+      const ranking = learnCorrection(current.ranking, peers, modelId);
+      return ranking === current.ranking ? remembered : { ...remembered, ranking };
+    });
     goToStep(1);
   }
 
@@ -177,6 +191,7 @@ export function RepairWorkspace({ data, error, update, account }: {
 
   function reopen(job: SavedJob) {
     const isCurrent = job.revision === catalogue.revisionId;
+    setPartSuggestions([]);
     setJobId(job.id);
     baseRevision.current = account?.base(job.id) ?? 0;
     const assessed = Boolean(isCurrent && account?.assessed(job.id));
@@ -252,7 +267,7 @@ export function RepairWorkspace({ data, error, update, account }: {
             const appearanceCleared = setAppearance("system");
             if (cleared && appearanceCleared) setMessage("All local workspace data was cleared.");
             window.history.replaceState(null, "", window.location.pathname + window.location.search);
-            setDraft(newRepair()); setJobId(""); setStep(0); setFurthest(0); setFitChecked(false);
+            setDraft(newRepair()); setJobId(""); setStep(0); setFurthest(0); setFitChecked(false); setPartSuggestions([]);
             setCalculation(null);
             setSearchSeed(previous => ({ value: "", revision: previous.revision + 1 }));
           }}
@@ -262,7 +277,12 @@ export function RepairWorkspace({ data, error, update, account }: {
               ? { ...current, preferences }
               : { ...current, preferences, jobs: [], recent: [], manufacturerCounts: {} });
             setMessage(persisted ? "Preferences saved." : "Preferences updated for this session.");
-          }} /></>}
+          }} />
+          <RankingPanel key={JSON.stringify(data.ranking ?? defaultRanking)} ranking={data.ranking ?? defaultRanking}
+            onSave={ranking => {
+              const persisted = update(current => ({ ...current, ranking: ranking.enabled ? ranking : undefined }));
+              setMessage(persisted ? "Ranking preferences saved." : "Ranking preferences updated for this session.");
+            }} /></>}
         {view === "job" && <>
           <nav aria-label="Repair progress" className="step-nav">
             {steps.map((label, index) => <button key={label} type="button" className="step-button"
@@ -280,9 +300,10 @@ export function RepairWorkspace({ data, error, update, account }: {
               try { account.saveDevice(draft.modelId); } catch (issue) { setSaveError(errorMessage(issue)); }
             }}>Save device to account</button>
           </div>}
-          {visibleStep === 0 && <Identification key={searchSeed.revision} initialQuery={searchSeed.value} onConfirm={confirmDevice} />}
+          {visibleStep === 0 && <Identification key={searchSeed.revision} initialQuery={searchSeed.value} onConfirm={confirmDevice}
+            ranking={account ? undefined : data.ranking} />}
           {visibleStep === 1 && <RepairStage stage={fitStage} label="compatibility" stageProps={{
-            draft, change: changeFit, checked: fitChecked, onCheck: () => setFitChecked(true), onNext: () => goToStep(2),
+            draft, suggestedPartIds: partSuggestions, change: changeFit, checked: fitChecked, onCheck: () => setFitChecked(true), onNext: () => goToStep(2),
           }} />}
           {visibleStep === 2 && <RepairStage stage={sourcingStage} label="supplier enquiries" stageProps={{
             draft, change: changeDraft, onNext: () => goToStep(3),
@@ -432,6 +453,28 @@ function jobSummary(job: SavedJob): string {
   } catch {
     return "Estimate not completed";
   }
+}
+
+function RankingPanel({ ranking, onSave }: { ranking: RankingPreferences; onSave: (value: RankingPreferences) => void }) {
+  const [form, setForm] = useState(ranking);
+  return <Panel title="PartAdapt suggestions" description="Use confirmed corrections and a preferred manufacturer to break ties in this browser.">
+    <form className="stack" onSubmit={event => { event.preventDefault(); onSave(form); }}>
+      <label className="check"><input type="checkbox" checked={form.enabled} onChange={event => {
+        setForm(event.target.checked ? { ...form, enabled: true } : defaultRanking);
+      }} />Personalize candidate ranking on this device</label>
+      <label>Preferred manufacturer<select value={form.preferredManufacturerId} disabled={!form.enabled}
+        onChange={event => setForm({ ...form, preferredManufacturerId: event.target.value })}>
+        <option value="">No preference</option>
+        {catalogue.manufacturers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></label>
+      <p className="hint">Only catalogue IDs are saved. Images and search text are excluded. Turning personalization off clears its preferences and corrections.</p>
+      <div className="actions">
+        <button className="button primary">Save ranking preferences</button>
+        <button type="button" className="button secondary" disabled={!ranking.enabled}
+          onClick={() => { const cleared = { ...defaultRanking, enabled: true }; setForm(cleared); onSave(cleared); }}>Reset ranking</button>
+      </div>
+    </form>
+  </Panel>;
 }
 
 function PreferencesPanel({ preferences, hasHistory, onSave, onClear, onAppearance }: {

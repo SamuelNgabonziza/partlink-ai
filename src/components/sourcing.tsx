@@ -4,11 +4,12 @@ import { useRef, useState } from "react";
 import { Box, Copy, ExternalLink, MessageSquare, Plus, Radar, Scale } from "lucide-react";
 import { buildEnquiry, catalogue, describeModel, shareableEnquiry } from "../workflow/repair.ts";
 import type { RepairDraft } from "../workflow/repair.ts";
-import { formatMoney, landedCost, parseQuantity } from "../workflow/quotation.ts";
-import type { Offer } from "../workflow/quotation.ts";
+import { formatMoney, landedCost, offerAvailability, offerConditions, offerEvidence, parseQuantity, unknownOfferDetails } from "../workflow/quotation.ts";
+import type { Currency, Offer, OfferDetails } from "../workflow/quotation.ts";
+import { rankSupplierOffers } from "../workflow/supplier-ranking.ts";
 import { Feedback, Empty, Panel, errorMessage } from "./ui";
 
-const blankOffer = { supplier: "", unitCost: "", transport: "0", note: "", simulated: true };
+const blankOffer = { supplier: "", unitCost: "", transport: "0", note: "", simulated: true, details: unknownOfferDetails };
 
 export function Sourcing({ draft, change, onNext }: {
   draft: RepairDraft; change: (patch: Partial<RepairDraft>) => void; onNext: () => void;
@@ -19,6 +20,12 @@ export function Sourcing({ draft, change, onNext }: {
   const enquiry = useRef<HTMLTextAreaElement>(null);
   const part = catalogue.parts.find(item => item.id === draft.partId);
   const component = catalogue.components.find(item => item.id === draft.componentId);
+  const comparableParts = catalogue.parts.filter(item => item.componentId === draft.componentId);
+  const groups = rankSupplierOffers(draft);
+
+  function editDetails(patch: Partial<OfferDetails>) {
+    setOffer(previous => ({ ...previous, details: { ...previous.details, ...patch } }));
+  }
 
   async function copyEnquiry() {
     setError("");
@@ -42,6 +49,7 @@ export function Sourcing({ draft, change, onNext }: {
     try {
       if (draft.offers.length >= 20) throw new Error("Remove an offer before adding more.");
       if (!offer.supplier.trim()) throw new Error("Enter a supplier label.");
+      if (offer.details.partId && offer.details.evidence === "none") throw new Error("Select how you checked the offered identifier, or leave the identifier unconfirmed.");
       landedCost(offer.unitCost, offer.transport, parseQuantity(draft.quantity), draft.currency);
       const next: Offer = { ...offer, supplier: offer.supplier.trim(), id: crypto.randomUUID(), currency: draft.currency };
       change({ offers: [...draft.offers, next] });
@@ -99,25 +107,60 @@ export function Sourcing({ draft, change, onNext }: {
           <label>Condition, terms or expiry<textarea rows={2} maxLength={250} value={offer.note}
             onChange={event => setOffer({ ...offer, note: event.target.value })} /></label>
           <label className="check"><input type="checkbox" checked={offer.simulated}
-            onChange={event => setOffer({ ...offer, simulated: event.target.checked })} />Simulated offer</label>
+            onChange={event => setOffer({ ...offer, simulated: event.target.checked,
+              details: { ...offer.details, partId: "", evidence: "none" } })} />Simulated offer</label>
+          <div className="fields two">
+            <label>Reported condition<select value={offer.details.condition}
+              onChange={event => editDetails({ condition: event.target.value as OfferDetails["condition"] })}>
+              {Object.entries(offerConditions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select></label>
+            <label>Reported availability<select value={offer.details.availability}
+              onChange={event => editDetails({ availability: event.target.value as OfferDetails["availability"] })}>
+              {Object.entries(offerAvailability).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select></label>
+          </div>
+          {offer.simulated && <div className="fields two">
+            <label>Offered fixture part<select value={offer.details.partId}
+              onChange={event => editDetails({ partId: event.target.value, evidence: "none" })}>
+              <option value="">Identifier unconfirmed</option>
+              {comparableParts.map(item => <option key={item.id} value={item.id}>{item.partNumber}</option>)}
+            </select></label>
+            <label>Identifier evidence<select disabled={!offer.details.partId} value={offer.details.evidence}
+              onChange={event => editDetails({ evidence: event.target.value as OfferDetails["evidence"] })}>
+              {Object.entries(offerEvidence).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select></label>
+          </div>}
           <button className="button secondary"><Plus size={16} aria-hidden />Add supplier response</button>
         </form>
         {!draft.offers.length && <div className="divider"><Empty>No supplier responses recorded.</Empty></div>}
         <button className="button primary" onClick={onNext}>Continue to quotation</button>
       </Panel>
     </div>
-    {draft.offers.length > 0 && <Panel title="Supplier offer comparison" icon={Scale} description="Landed cost uses the current quantity and the transport you entered.">
-      <table className="data-table">
+    {groups.length > 0 && <Panel title="Supplier offer comparison" icon={Scale}
+      description="Fit and reported availability come first, followed by identifier evidence, condition and landed cost.">
+      <table className="data-table supplier-comparison">
         <caption className="sr-only">Recorded supplier prices</caption>
-        <thead><tr><th scope="col">Supplier</th><th scope="col">Unit price</th><th scope="col">Landed cost</th></tr></thead>
-        <tbody>{draft.offers.map(item => <tr key={item.id}><td><strong>{item.supplier}</strong>
-          <small>{item.simulated ? "Simulated" : "User-entered · unverified"}</small>{item.note && <small>{item.note}</small>}
+        <thead><tr><th scope="col">Supplier and evidence</th><th scope="col">Unit price</th><th scope="col">Landed cost</th></tr></thead>
+        {groups.map(({ simulated, entries }) => <tbody key={String(simulated)}>
+          <tr><th scope="rowgroup" colSpan={3}>{simulated ? "Simulated offers" : "Recorded replies · unverified"}</th></tr>
+          {entries.map(({ offer: item, details, part: offeredPart, total, reason, usable, recommended }) => <tr key={item.id}>
+          <td><strong>{item.supplier}</strong>
+            {recommended && <small><strong>Recommended training offer</strong></small>}
+            <small>{offeredPart?.partNumber && offeredPart.partNumber + " · "}{reason}</small>
+            <small>{offerConditions[details.condition]} · {offerAvailability[details.availability]} · {offerEvidence[details.evidence]}</small>
+            {item.note && <small>{item.note}</small>}
+          <div className="actions">
+          <button className="button secondary" disabled={!usable} onClick={() => {
+            change({ selectedOfferId: item.id, quote: { ...draft.quote, unitCost: item.unitCost, transport: item.transport } });
+            onNext();
+          }}>Quote this offer</button>
           <button className="button quiet" aria-label={"Remove " + item.supplier} onClick={() => {
             const selected = item.id === draft.selectedOfferId;
             change({ offers: draft.offers.filter(value => value.id !== item.id),
               ...(selected ? { selectedOfferId: "", quote: { ...draft.quote, unitCost: "", transport: "0" } } : {}) });
-          }}>Remove</button></td>
-          <td>{formatOffer(item)}</td><td>{formatLanded(item, draft.quantity)}</td></tr>)}</tbody>
+          }}>Remove</button></div></td>
+          <td>{unitPrice(item)}</td><td>{total === null ? "Check quantity or amount" : tablePrice(total, item.currency)}</td>
+        </tr>)}</tbody>)}
       </table>
     </Panel>}
     {error && <Feedback error>{error}</Feedback>}
@@ -125,12 +168,11 @@ export function Sourcing({ draft, change, onNext }: {
   </>;
 }
 
-function formatLanded(offer: Offer, quantity: string): string {
-  try { return formatMoney(landedCost(offer.unitCost, offer.transport, parseQuantity(quantity), offer.currency), offer.currency); }
-  catch { return "Check quantity"; }
+function unitPrice(offer: Offer) {
+  try { return tablePrice(landedCost(offer.unitCost, "0", 1, offer.currency), offer.currency); }
+  catch { return "Invalid price"; }
 }
 
-function formatOffer(offer: Offer): string {
-  try { return formatMoney(landedCost(offer.unitCost, "0", 1, offer.currency), offer.currency) + " per part"; }
-  catch { return "Invalid price"; }
+function tablePrice(amount: number, currency: Currency) {
+  return formatMoney(amount, currency).replace(/^(\w{3})\s+/, "$1 ");
 }

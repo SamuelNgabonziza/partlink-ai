@@ -1,6 +1,6 @@
 import { catalogue } from "../workflow/demo-catalogue.ts";
 import type { RepairDraft } from "../workflow/repair-draft.ts";
-import { calculateQuote, isCurrency, parseMoney, parseQuantity } from "../workflow/quotation.ts";
+import { calculateQuote, isCurrency, isOfferDetails, parseMoney, parseQuantity } from "../workflow/quotation.ts";
 import type { Preferences, SavedJob } from "../workflow/storage.ts";
 import type { Verdict } from "../compatibility/engine.ts";
 
@@ -79,8 +79,12 @@ export function repairPayload(job: unknown, assessed = false, hadEnquiry = false
     const transport = text(offer.transport, 18);
     parseMoney(unitCost, offer.currency);
     parseMoney(transport, offer.currency);
-    return { id: offer.id, supplier: text(offer.supplier, 80), unitCost, transport, note: "",
-      simulated: offer.simulated === true, currency: offer.currency };
+    const simulated = offer.simulated === true;
+    const details = isOfferDetails(offer.details) ? offer.details : undefined;
+    const partId = details && simulated && parts.has(details.partId) ? details.partId : "";
+    return { id: offer.id, supplier: text(offer.supplier, 80), unitCost, transport, note: "", simulated, currency: offer.currency,
+      ...(details ? { details: { partId, availability: details.availability, condition: details.condition,
+        evidence: partId ? details.evidence : "none" as const } } : {}) };
   });
   const selectedOfferId = offers.find(offer => offer.id === draft.selectedOfferId)?.id ?? "";
   return {

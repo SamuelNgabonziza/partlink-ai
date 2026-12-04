@@ -10,6 +10,10 @@ const samples = [
   { name: "ambiguous", lines: ["ARCFIELD A14", "ARCFIELD A14S"], models: ["Arcfield A14", "Arcfield A14S"], parts: [], angle: 0, ink: "#182526" },
   { name: "unsupported", lines: ["EXAMPLE X99", "PART NN-P55-900"], models: [], parts: [], angle: 0, ink: "#182526" },
   { name: "blank", lines: [], models: [], parts: [], angle: 0, ink: "#182526" },
+  { name: "part-confusable-O", lines: ["ARCFIELD A14", "MODEL A14-100", "PART AX-T14-2O1"], models: ["Arcfield A14"], parts: ["AX-T14-201"], angle: 2, ink: "#52585b" },
+  { name: "model-confusable-O", lines: ["ARCFIELD", "MODEL A14S-11O"], models: ["Arcfield A14S"], parts: [], angle: 0, ink: "#182526" },
+  { name: "compact-part", lines: ["NORTHWIND N13", "P/N NWK13301"], models: ["Northwind N13"], parts: ["NW-K13-301"], angle: 0, ink: "#182526" },
+  { name: "unknown-nearby", lines: ["ARCFIELD", "MODEL A14S-117", "PART AX-T14-207"], models: [], parts: [], angle: 0, ink: "#182526" },
 ];
 
 async function renderLabel(page: Page, sample: typeof samples[number]) {
@@ -30,11 +34,11 @@ async function renderLabel(page: Page, sample: typeof samples[number]) {
   return Buffer.from(base64, "base64");
 }
 
-test("browser-local OCR benchmark with six self-generated labels", async ({ page, context, browser }) => {
-  test.setTimeout(115_000);
+test("browser-local OCR benchmark with ten self-generated labels", async ({ page, context, browser, baseURL }) => {
+  test.setTimeout(180_000);
   const external: string[] = [];
   await context.route("**/*", async route => {
-    if (new URL(route.request().url()).origin !== "http://127.0.0.1:3100") {
+    if (new URL(route.request().url()).origin !== new URL(baseURL!).origin) {
       external.push(route.request().url());
       await route.abort();
     } else await route.continue();

@@ -132,6 +132,11 @@ input::file-selector-button { min-height: 36px; background: var(--brand-soft); b
 .data-table :is(th,td) { padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .data-table thead { background: var(--subtle); }
 .data-table small { display: block; color: var(--muted); }
+.supplier-comparison thead th:first-child { width: 52%; }
+.supplier-comparison .actions { margin-top: 8px; }
+@media (max-width: 420px) {
+  .supplier-comparison thead th:first-child { width: 46%; }
+}
 .data-table .quiet { padding: 4px 0; min-height: 30px; margin: 0; font-size: .81rem; }
 .whatsapp { color: var(--accent); background: var(--brand-soft); border-color: var(--control); }
 .whatsapp:hover { border-color: var(--accent); }

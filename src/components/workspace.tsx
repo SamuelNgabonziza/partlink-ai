@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { Activity, ArrowRight, Bookmark, Camera, Check, Clock3, HardDrive, Laptop, LayoutGrid, Plus, Search, Settings, Wrench } from "lucide-react";
 import { catalogue, describeModel } from "../workflow/demo-catalogue.ts";
@@ -44,6 +45,22 @@ function recordNavigation(view: View, step: Step) {
 
 export function Workspace() {
   const { data, error } = useWorkspace();
+  return <RepairWorkspace data={data} error={error} update={updateWorkspace} />;
+}
+
+type AccountControls = {
+  banner: ReactNode; settings: ReactNode; canSave: boolean;
+  base: (id: string) => number;
+  assessed: (id: string) => boolean;
+  save: (job: SavedJob, version: number, assessed: boolean) => void;
+  saveDevice: (id: string) => void;
+  renderHistory: (open: (job: SavedJob) => void, start: () => void) => ReactNode;
+};
+
+export function RepairWorkspace({ data, error, update, account }: {
+  data: WorkspaceData; error: string; update: typeof updateWorkspace; account?: AccountControls;
+}) {
+  const baseRevision = useRef(0);
   const [view, setView] = useState<View>("dashboard");
   const [step, setStep] = useState<Step>(0);
   const [furthest, setFurthest] = useState<Step>(0);
@@ -108,11 +125,12 @@ export function Workspace() {
 
   function startJob(modelId?: string, query = "", scan = false) {
     setJobId("");
+    baseRevision.current = 0;
     setFitChecked(false);
     setDraft({ ...newRepair(data.preferences.currency, data.preferences.category), modelId: modelId ?? "" });
     setSearchSeed(previous => ({ value: query, revision: previous.revision + 1 }));
     setFurthest(modelId ? 1 : 0);
-    if (modelId) updateWorkspace(current => rememberDevice(current, modelId));
+    if (modelId) update(current => rememberDevice(current, modelId));
     navigate("job", modelId ? 1 : 0);
     if (scan) requestAnimationFrame(() => document.getElementById("label-image")?.focus());
   }
@@ -137,7 +155,7 @@ export function Workspace() {
     setDraft({ ...defaults, modelId, componentId: suggested?.componentId ?? defaults.componentId, partId: suggested?.id ?? "" });
     // Return to a fresh fit check if the device is selected again.
     setFurthest(1);
-    updateWorkspace(current => rememberDevice(current, modelId));
+    update(current => rememberDevice(current, modelId));
     goToStep(1);
   }
 
@@ -160,10 +178,18 @@ export function Workspace() {
   function reopen(job: SavedJob) {
     const isCurrent = job.revision === catalogue.revisionId;
     setJobId(job.id);
-    setFitChecked(false);
+    baseRevision.current = account?.base(job.id) ?? 0;
+    const assessed = Boolean(isCurrent && account?.assessed(job.id));
+    setFitChecked(assessed);
     setDraft(isCurrent ? job.draft : { ...job.draft, enquiry: "", offers: [], selectedOfferId: "", quote: newRepair(job.draft.currency).quote });
-    setFurthest(1);
-    navigate("job", 1);
+    const stage = assessed ? 3 : 1;
+    setFurthest(stage);
+    navigate("job", stage);
+    if (assessed) {
+      try { setCalculation({ quote: job.draft.quote, quantity: job.draft.quantity, currency: job.draft.currency,
+        result: calculateQuote(job.draft.quote, parseQuantity(job.draft.quantity), job.draft.currency) }); }
+      catch { setCalculation(null); }
+    }
     if (!isCurrent) setMessage("This job used an earlier catalogue. Recheck compatibility before sourcing.");
   }
 
@@ -172,7 +198,13 @@ export function Workspace() {
     try {
       const id = jobId || crypto.randomUUID();
       const job = { id, savedAt: new Date().toISOString(), revision: catalogue.revisionId, draft };
-      const persisted = updateWorkspace(current => saveRepair(current, job));
+      if (account) {
+        account.save(job, baseRevision.current, fitChecked);
+        baseRevision.current++;
+        setJobId(id);
+        return;
+      }
+      const persisted = update(current => saveRepair(current, job));
       setJobId(id);
       setMessage(persisted ? "Repair job saved on this device." : "Repair job saved for this session only.");
     } catch (issue) { setSaveError(errorMessage(issue)); }
@@ -191,8 +223,8 @@ export function Workspace() {
       </nav>
       <div className="side-context"><span className="mode"><span aria-hidden />Synthetic catalogue</span>
         <p>Training records only</p></div>
-      <div className="sidebar-foot"><HardDrive size={17} aria-hidden /><div><strong>Local workspace</strong>
-        <small>History {data.preferences.remember ? "enabled" : "off"}</small></div></div>
+      <div className="sidebar-foot"><HardDrive size={17} aria-hidden /><div><strong>{account ? "Account workspace" : "Local workspace"}</strong>
+        <small>{account ? "Private records" : "History " + (data.preferences.remember ? "enabled" : "off")}</small></div></div>
     </aside>
     <div className="app-body">
       <header className="topbar"><span className="breadcrumb">Technician workspace <small aria-hidden>›</small> <strong>{navigation.find(item => item.id === view)?.label}</strong></span>
@@ -201,17 +233,19 @@ export function Workspace() {
         {view !== "dashboard" && <div className="heading">
           <div><h1 ref={title} tabIndex={-1}>{activeTitle}</h1>
             <p>{view === "job" ? "Identify, verify and source the part, then prepare a repair quotation." :
-              view === "history" ? "Review jobs saved on this device." :
+              account ? "Manage records owned by your account." : view === "history" ? "Review jobs saved on this device." :
               "Choose your defaults and control what stays on this device."}</p></div>
           <span className="mode"><span aria-hidden />Synthetic catalogue</span>
         </div>}
+        {account?.banner}
         {error && <Feedback error>{error}</Feedback>}
         {message && <Feedback>{message}</Feedback>}
         {saveError && <Feedback error>{saveError}</Feedback>}
-        {view === "dashboard" && <Dashboard data={data} onStart={startJob} onOpen={reopen} onModule={openModule} heading={title}
+        {view === "dashboard" && <Dashboard account={Boolean(account)} data={data} onStart={startJob} onOpen={reopen} onModule={openModule} heading={title}
           onHistory={() => navigate("history")} />}
-        {view === "history" && <History data={data} onOpen={reopen} onStart={() => startJob()} />}
-        {view === "settings" && <><p><a className="button secondary" href="/account">Manage your account</a></p><PreferencesPanel key={JSON.stringify(data.preferences)} preferences={data.preferences}
+        {view === "history" && (account ? <AccountHistoryContent render={account.renderHistory} open={reopen} start={() => startJob()} /> : <History data={data} onOpen={reopen} onStart={() => startJob()} />)}
+        {view === "settings" && account?.settings}
+        {view === "settings" && !account && <><p><a className="button secondary" href="/account">Manage your account</a></p><PreferencesPanel key={JSON.stringify(data.preferences)} preferences={data.preferences}
           hasHistory={data.jobs.length > 0 || data.recent.length > 0 || Object.keys(data.manufacturerCounts).length > 0}
           onClear={() => {
             const cleared = deleteWorkspace();
@@ -224,7 +258,7 @@ export function Workspace() {
           }}
           onAppearance={persisted => setMessage(persisted ? "Appearance preference saved." : "Appearance changed for this session. Browser storage is unavailable.")}
           onSave={preferences => {
-            const persisted = updateWorkspace(current => preferences.remember
+            const persisted = update(current => preferences.remember
               ? { ...current, preferences }
               : { ...current, preferences, jobs: [], recent: [], manufacturerCounts: {} });
             setMessage(persisted ? "Preferences saved." : "Preferences updated for this session.");
@@ -240,6 +274,12 @@ export function Workspace() {
             <h2 id="repair-stage-heading" ref={stage} tabIndex={-1}>{steps[visibleStep]}</h2>
             {draft.modelId && visibleStep > 0 && <span className="subtle-chip">{describeModel(draft.modelId)}</span>}
           </div>
+          {account && draft.modelId && <div className="actions">
+            <button type="button" className="button primary" disabled={!account.canSave} onClick={save}>Save repair to account</button>
+            <button type="button" className="button secondary" disabled={!account.canSave} onClick={() => {
+              try { account.saveDevice(draft.modelId); } catch (issue) { setSaveError(errorMessage(issue)); }
+            }}>Save device to account</button>
+          </div>}
           {visibleStep === 0 && <Identification key={searchSeed.revision} initialQuery={searchSeed.value} onConfirm={confirmDevice} />}
           {visibleStep === 1 && <RepairStage stage={fitStage} label="compatibility" stageProps={{
             draft, change: changeFit, checked: fitChecked, onCheck: () => setFitChecked(true), onNext: () => goToStep(2),
@@ -248,7 +288,7 @@ export function Workspace() {
             draft, change: changeDraft, onNext: () => goToStep(3),
           }} />}
           {visibleStep === 3 && <RepairStage stage={quoteStage} label="the quotation" stageProps={{
-            draft, change: changeDraft, onSave: save, canSave: data.preferences.remember, result: quoteResult,
+            draft, change: changeDraft, onSave: account ? undefined : save, canSave: data.preferences.remember, result: quoteResult,
             onCalculate: result => setCalculation({ quote: draft.quote, quantity: draft.quantity, currency: draft.currency, result }),
           }} />}
         </>}
@@ -257,8 +297,15 @@ export function Workspace() {
   </div>;
 }
 
-function Dashboard({ data, onStart, onOpen, onModule, heading, onHistory }: {
+function AccountHistoryContent({ render, open, start }: {
+  render: AccountControls["renderHistory"]; open: (job: SavedJob) => void; start: () => void;
+}) {
+  return render(open, start);
+}
+
+function Dashboard({ account, data, onStart, onOpen, onModule, heading, onHistory }: {
   data: WorkspaceData;
+  account: boolean;
   onStart: (modelId?: string, query?: string, scan?: boolean) => void;
   onOpen: (job: SavedJob) => void;
   onModule: (module: ModuleId) => void;
@@ -285,7 +332,7 @@ function Dashboard({ data, onStart, onOpen, onModule, heading, onHistory }: {
     </section>
     <ModuleCards onOpen={onModule} />
     <div className="overview-board">
-      <Panel title="Recent devices" icon={Laptop} description="Devices confirmed on this browser.">
+      <Panel title="Recent devices" icon={Laptop} description={account ? "Models saved to this account." : "Devices confirmed on this browser."}>
         {data.recent.length ? <ul className="item-list">{data.recent.map(id => <li key={id}>
           <strong>{describeModel(id)}</strong><button className="button secondary" onClick={() => onStart(id)}>Use device</button>
         </li>)}</ul> : <Empty>No recent devices yet.</Empty>}
@@ -294,13 +341,13 @@ function Dashboard({ data, onStart, onOpen, onModule, heading, onHistory }: {
         <JobList jobs={data.jobs.slice(0, 3)} onOpen={onOpen} />
         <button className="button quiet" onClick={onHistory}>View history <ArrowRight size={16} aria-hidden /></button>
       </Panel>
-      <Panel title="Activity" icon={Activity} description="Local workspace totals.">
+      {!account && <Panel title="Activity" icon={Activity} description="Local workspace totals.">
         {data.preferences.remember ? <dl className="activity-stats">
           <div><dt>Confirmations</dt><dd>{Object.values(data.manufacturerCounts).reduce((sum, count) => sum + count, 0)}</dd></div>
           <div><dt>Saved jobs</dt><dd>{data.jobs.length}</dd></div>
           {frequent[0] && <div><dt>Most selected</dt><dd>{frequent[0].name}</dd></div>}
         </dl> : <Empty>Activity appears after you turn on local history.</Empty>}
-      </Panel>
+      </Panel>}
     </div>
   </>;
 }

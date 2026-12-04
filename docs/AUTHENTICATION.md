@@ -1,11 +1,12 @@
 # PartLink AI authentication
 
-Phase 5C connects the account screens to Supabase Auth and the Phase 5B account tables. The workspace at `/` and product page at `/about` can be opened without a session. PartVision OCR, PartGraph lookup, PartRadar manual enquiries, RepairIQ estimates and PartAdapt opt-in history remain device-local. Signing in writes only submitted account information. Cloud repair synchronization is Phase 5D work.
+Phase 5C connects the account screens to Supabase Auth and the Phase 5B account tables. The workspace at `/` and product page at `/about` can be opened without a session. Guest lookup, OCR and opt-in history remain device-local. Signing in writes only submitted account information. The protected account workspace adds explicit saves and selective imports. Its proposed database migration requires separate hosted approval. See the [synchronization guide](CLOUD_SYNCHRONISATION.md).
 
 ## Routes
 
 | Route | Purpose |
 | --- | --- |
+| `/account/workspace` | Owner-scoped repair history, saved devices, explicit import and synchronization settings |
 | `/auth/sign-in` | Password sign-in, expired-session guidance and sign-out confirmation |
 | `/auth/sign-up` | Email and password registration with a workspace selection |
 | `/auth/verify` | Confirmation and resend, recovery request acknowledgement and invalid-link guidance |

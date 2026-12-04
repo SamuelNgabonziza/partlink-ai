@@ -17,7 +17,7 @@ const fields: { key: keyof QuoteInput; label: string }[] = [
 ];
 
 export function QuotePanel({ draft, change, onSave, canSave, result, onCalculate }: {
-  draft: RepairDraft; change: (patch: Partial<RepairDraft>) => void; onSave: () => void; canSave: boolean;
+  draft: RepairDraft; change: (patch: Partial<RepairDraft>) => void; onSave: (() => void) | undefined; canSave: boolean;
   result: ReturnType<typeof calculateQuote> | null; onCalculate: (result: ReturnType<typeof calculateQuote>) => void;
 }) {
   const [error, setError] = useState<{ message: string; field?: keyof QuoteInput } | null>(null);
@@ -88,8 +88,8 @@ export function QuotePanel({ draft, change, onSave, canSave, result, onCalculate
             <div><dt>Profit margin</dt><dd>{result.margin === null ? "Unavailable (zero revenue)" : result.margin.toFixed(1) + "%"}</dd></div>
           </dl>
         </div> : <Empty>Calculate to see the customer charge, estimated profit and margin.</Empty>}
-        <button className="button secondary" onClick={onSave} disabled={!canSave}>Save repair job</button>
-        {!canSave && <p className="hint">Turn on local repair history in Settings to save this job.</p>}
+        {onSave && <button className="button secondary" onClick={onSave} disabled={!canSave}>Save repair job</button>}
+        {onSave && !canSave && <p className="hint">Turn on local repair history in Settings to save this job.</p>}
       </Panel>
     </div>
   </>;

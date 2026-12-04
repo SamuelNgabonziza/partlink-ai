@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { AuthForm, type AuthField } from "../../../components/auth-form";
+import { AuthForm, VerifiedSessionNotice, type AuthField } from "../../../components/auth-form";
 import { AuthShell } from "../../../components/auth-shell";
 import {
   confirmEmail, forgotPassword, resend, resetPassword, signIn, signUp,
@@ -54,7 +54,7 @@ export default async function AuthPage({ params, searchParams }: {
         ? signInMessages[query.state] : undefined;
       return <AuthShell title="Sign in" description="Access your PartLink AI account. Your device-local work stays on this device.">
         {state && <p role="status" className="auth-message">{state}</p>}
-        <AuthForm action={signIn} fields={[email, password]} submit="Sign in" pending="Signing in…" />
+        <AuthForm sessionChange action={signIn} fields={[email, password]} submit="Sign in" pending="Signing in…" />
         <div className="auth-links">
           <Link href="/auth/forgot">Forgot password?</Link>
           <Link href="/auth/sign-up">Create an account</Link>
@@ -95,15 +95,16 @@ export default async function AuthPage({ params, searchParams }: {
       const recovery = type === "recovery";
       return <AuthShell title={recovery ? "Continue password reset" : "Confirm your email"}
         description="Continue to use this one-time link.">
-        <AuthForm action={confirmEmail} hidden={{ token, type }}
+        <AuthForm sessionChange action={confirmEmail} hidden={{ token, type }}
           submit={recovery ? "Continue to reset" : "Confirm email"} pending="Checking link…" />
         <p className="auth-links"><Link href={recovery ? "/auth/forgot" : "/auth/verify"}>Request a new link</Link></p>
       </AuthShell>;
     }
     case "reset": {
-      const { auth } = await requireAccount();
+      const { auth, user } = await requireAccount();
       if (!await auth.hasRecovery()) redirect("/auth/forgot");
       return <AuthShell title="Choose a new password" description="Use a password you do not use for other services.">
+        <VerifiedSessionNotice owner={user.id} />
         <AuthForm action={resetPassword} fields={[newPassword, { ...password, name: "confirmation", label: "Confirm password", autoComplete: "new-password", minLength: 8 }]}
           submit="Update password" pending="Updating password…" />
       </AuthShell>;

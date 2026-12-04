@@ -3,6 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { parsePublishedCatalogue } from "../src/database/catalogue.ts";
 import { createCompatibilityEngine } from "../src/compatibility/engine.ts";
+import { testConcurrentWorkspaceEdits } from "./test-workspace-concurrency.mjs";
 
 const root = new URL("../", import.meta.url);
 const tooling = new URL("artifacts/phase5b/runtime/", root);
@@ -59,6 +60,18 @@ try {
       const results = await database.unsafe(tests).simple();
       if (!results.some(result => Array.isArray(result) && result.some(row => Object.values(row).some(value =>
         typeof value === "string" && value.startsWith("ok 1 - Phase 5B"))))) throw new Error("SQL verification did not complete");
+      const syncTests = await readFile(new URL("supabase/tests/phase5d.test.sql", root), "utf8");
+      const syncResults = await database.unsafe(syncTests).simple();
+      if (!syncResults.flat().some(row => row.result?.startsWith("ok 1 - Phase 5D"))) {
+        throw new Error("Workspace synchronization SQL verification did not complete");
+      }
+      const secondSession = postgres({ ...localServer, database: name });
+      try {
+        await testConcurrentWorkspaceEdits(database, secondSession);
+        console.log("Two sessions at revision 1: observed lock, one save, one conflict, final revision 2");
+      } finally {
+        await secondSession.end();
+      }
       const snapshotRow = results.flat().find(row => row.evaluator_fixture);
       const fixture = parsePublishedCatalogue(snapshotRow?.evaluator_fixture);
       const engine = createCompatibilityEngine(fixture, { asOf: "2026-01-01", audience: "public" });

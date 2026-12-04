@@ -594,12 +594,60 @@ export type Database = {
           },
         ]
       }
+      workspace_records: {
+        Row: {
+          kind: string
+          last_operation: string
+          owner_id: string
+          payload: Json | null
+          record_id: string
+          revision: number
+          updated_at: string
+        }
+        Insert: {
+          kind: string
+          last_operation: string
+          owner_id?: string
+          payload?: Json | null
+          record_id: string
+          revision: number
+          updated_at?: string
+        }
+        Update: {
+          kind?: string
+          last_operation?: string
+          owner_id?: string
+          payload?: Json | null
+          record_id?: string
+          revision?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_records_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      sync_workspace_record: {
+        Args: {
+          account: string
+          base_revision: number
+          operation_id: string
+          record_key: string
+          record_kind: string
+          workspace_payload: Json
+        }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never

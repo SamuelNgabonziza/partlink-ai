@@ -8,6 +8,7 @@ export async function startAuthStub() {
   const users = new Map();
   const profiles = new Map();
   const sessions = new Map();
+  const workspace = new Map();
   function addUser(email, accountExperience, profile) {
     const user = {
       id: randomUUID(), aud: "authenticated", role: "authenticated", email,
@@ -20,6 +21,9 @@ export async function startAuthStub() {
     return user;
   }
   addUser("consumer@example.invalid", "consumer");
+  for (const browser of ["chromium", "webkit"]) {
+    for (const identity of ["a", "b"]) addUser("sync-" + browser + "-" + identity + "@example.invalid", "technician", "Synthetic Workspace " + identity.toUpperCase());
+  }
   let pendingConfirmation;
   addUser("technician@example.invalid", "technician", "Test Technician");
   const supplier = addUser("supplier@example.invalid", "supplier", "Test Supplier");
@@ -117,6 +121,22 @@ export async function startAuthStub() {
             return json(200, { trading_name: tradingName });
           }
           return json(200, [{ trading_name: tradingName }]);
+        case "/rest/v1/workspace_records": {
+          if (!user || method !== "GET" || url.searchParams.get("owner_id") !== "eq." + user.id) return error(403, "42501");
+          const rows = [...workspace.values()].filter(row => row.owner === user.id && row.payload !== null);
+          return json(200, rows.sort((a, b) => a.kind.localeCompare(b.kind) || a.record_id.localeCompare(b.record_id)));
+        }
+        case "/rest/v1/rpc/sync_workspace_record": {
+          if (!user || method !== "POST" || body.account !== user.id) return error(403, "42501");
+          const key = [user.id, body.record_kind, body.record_key].join("/");
+          const current = workspace.get(key);
+          if (current?.operation === body.operation_id) return json(200, { status: "saved", record: current });
+          if ((current?.revision ?? 0) !== body.base_revision) return json(200, { status: "conflict", record: current ?? null });
+          const record = { kind: body.record_kind, record_id: body.record_key, revision: body.base_revision + 1,
+            owner: user.id, updated_at: new Date().toISOString(), operation: body.operation_id, payload: body.workspace_payload };
+          workspace.set(key, record);
+          return json(200, { status: "saved", record });
+        }
         case "/rest/v1/profiles":
           if (!user) return error(403, "42501");
           if (method === "GET") {

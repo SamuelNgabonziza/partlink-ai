@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { initialFormState, type FormState } from "../auth/input";
+import { announceSessionBoundary, announceVerifiedOwner } from "../auth/session-boundary";
 import { AppearancePicker } from "./appearance";
 
 export type AuthField = {
@@ -25,11 +26,17 @@ type AuthFormProps = {
   submit: string;
   pending: string;
   secondary?: boolean;
+  sessionChange?: boolean;
 };
 
 const subscribeToHydration = () => () => {};
 
-export function AuthForm({ action, fields = [], hidden, submit, pending, secondary }: AuthFormProps) {
+export function VerifiedSessionNotice({ owner }: { owner: string }) {
+  useEffect(() => announceVerifiedOwner(owner), [owner]);
+  return null;
+}
+
+export function AuthForm({ action, fields = [], hidden, submit, pending, secondary, sessionChange }: AuthFormProps) {
   const [state, formAction, working] = useActionState(action, initialFormState);
   const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -40,7 +47,7 @@ export function AuthForm({ action, fields = [], hidden, submit, pending, seconda
     if (state.error) errorRef.current?.focus();
   }, [state]);
 
-  return <form action={formAction} className="auth-form" aria-busy={!hydrated || working}>
+  return <form action={formAction} onSubmit={sessionChange ? announceSessionBoundary : undefined} className="auth-form" aria-busy={!hydrated || working}>
     {state.error && <div id={errorId} className="auth-message auth-error" tabIndex={-1} ref={errorRef} role="alert">
       {state.error}
     </div>}

@@ -7,9 +7,10 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Database } from "../database/database.generated";
-import { authConfig, sessionCookieName, sessionCookieOptions } from "./config";
+import { authConfig, googleCallbackPath, sessionCookieName, sessionCookieOptions } from "./config";
 
 const recoveryCookie = "partlink-recovery";
+const googleFlowCookie = "partlink-google-flow";
 
 export async function serverAuth(mutable = false) {
   const config = authConfig();
@@ -30,6 +31,7 @@ export async function serverAuth(mutable = false) {
   return {
     client,
     origin: config.origin,
+    supabaseOrigin: config.url,
     hasSession: jar.getAll().some(({ name }) =>
       name === sessionCookieName || name.startsWith(sessionCookieName + ".")),
     hadSession: jar.has("partlink-had-session"),
@@ -38,6 +40,14 @@ export async function serverAuth(mutable = false) {
     },
     clearSessionMarker() {
       jar.set("partlink-had-session", "", { ...options, maxAge: 0 });
+    },
+    markGoogleFlow(flowId: string) {
+      jar.set(googleFlowCookie, flowId, { ...options, path: googleCallbackPath, maxAge: 10 * 60 });
+    },
+    takeGoogleFlow() {
+      const flow = jar.get(googleFlowCookie)?.value;
+      if (flow) jar.set(googleFlowCookie, "", { ...options, path: googleCallbackPath, maxAge: 0 });
+      return flow;
     },
     async markRecovery(accessToken: string) {
       jar.set(recoveryCookie, recoveryMarker(accessToken), { ...options, maxAge: 10 * 60 });

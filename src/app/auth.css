@@ -20,6 +20,8 @@
 .auth-field > input, .auth-field > select { min-height: 44px; width: 100%; min-width: 0; background: var(--canvas); color: var(--ink); }
 .auth-field [aria-invalid="true"] { border-width: 2px; }
 .auth-form .button { min-height: 44px; }
+.auth-form .auth-provider { background: var(--surface); padding: 1px 0; }
+.auth-provider img { max-width: 100%; height: auto; }
 .auth-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 16px 0 0; font-size: .9rem; }
 .auth-links a { padding-block: 5px; }
 .auth-message, .account-menu { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); overflow-wrap: anywhere; }

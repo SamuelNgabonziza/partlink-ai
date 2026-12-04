@@ -39,3 +39,7 @@ Use 11 December as the planning deadline while the Devpost rules and schedule di
 One confirmed correction moved the expected model from **0/4 to 4/4 first-place results** on four variants of the same synthetic tie. Chromium confirmed persistence across reload and reset. The production check passed 70 Node tests, TypeScript, ESLint, build, and all 29 Chromium browser tests. Under the Chromium throttling profile, the overview search reached its first candidate in 2,552 ms. The longer new-job path took 4,977 ms and the initial dashboard transfer was 171,643 bytes. [Ranking and guest tests](../tests/browser/frontier-intelligence.spec.ts)
 
 After fixing narrow-table price wrapping, the rebuilt app passed the mobile-width Chromium visual audit and both new browser journeys again. WebKit verification could not launch because the pinned browser executable was absent.
+
+## 4 December 2026 · Optional Google Sign-In
+
+Codex added a feature-gated Google button to the existing PartLink sign-in screen, a dedicated callback that exchanges the browser-bound PKCE verifier, and setup instructions for the owner. The local production build, TypeScript, ESLint and 12 Chromium Auth tests passed. The loopback fixture checked the real S256 challenge and verifier, onboarding, cancellation and a callback without an active flow. Hosted Google credentials and callback configuration remain pending. Guest access works independently. [OAuth configuration](AUTHENTICATION.md#optional-google-sign-in) · [Google button artwork](https://developers.google.com/identity/branding-guidelines)

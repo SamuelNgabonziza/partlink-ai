@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { accountProfile, serverAuth, verifiedUser } from "./server";
+import { googleCallbackPath, googleSignInEnabled } from "./config";
 import {
   componentInterest, confirmationType, displayName, emailAddress, experience, formText,
   linkToken, validPassword, type FormState,
@@ -9,6 +10,7 @@ import {
 
 const unavailable = { error: "Account service is temporarily unavailable. Try again in a moment." };
 const expired = { error: "Your session has expired. Sign in again to continue." };
+const googleUnavailable = { error: "Google Sign-In is temporarily unavailable. Try again or sign in with email." };
 
 function connectionError(error: { status: number | undefined }) {
   return !error.status || error.status >= 500;
@@ -33,6 +35,26 @@ export async function signIn(_state: FormState, form: FormData): Promise<FormSta
     return unavailable;
   }
   redirect("/account");
+}
+
+export async function signInWithGoogle(): Promise<FormState> {
+  if (!googleSignInEnabled()) return googleUnavailable;
+  const auth = await serverAuth(true);
+  if (!auth) return googleUnavailable;
+  let destination: URL;
+  try {
+    const callback = auth.origin + googleCallbackPath;
+    const { data, error } = await auth.client.auth.signInWithOAuth({ provider: "google", options: { redirectTo: callback } });
+    if (error || !data.url || !linkToken(data.flowId)) return googleUnavailable;
+    destination = new URL(data.url);
+    if (destination.origin !== auth.supabaseOrigin || destination.pathname !== "/auth/v1/authorize" ||
+        destination.username || destination.password || destination.searchParams.get("provider") !== "google" ||
+        destination.searchParams.get("redirect_to") !== callback) return googleUnavailable;
+    auth.markGoogleFlow(data.flowId);
+  } catch {
+    return googleUnavailable;
+  }
+  redirect(destination.href);
 }
 
 export async function signUp(_state: FormState, form: FormData): Promise<FormState> {

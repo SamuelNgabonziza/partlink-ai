@@ -25,6 +25,29 @@ export interface QuoteInput {
   partsCharge: string;
 }
 
+export const offerConditions = { unknown: "Condition unknown", new: "New", refurbished: "Refurbished", used: "Used", "for-parts": "For parts only" } as const;
+export const offerAvailability = { unknown: "Availability unknown", reported: "Supplier reports available", unavailable: "Reported unavailable" } as const;
+export const offerEvidence = { none: "Identifier unverified", stated: "Identifier stated by supplier", "label-reviewed": "Label checked by you" } as const;
+
+export interface OfferDetails {
+  partId: string;
+  condition: keyof typeof offerConditions;
+  availability: keyof typeof offerAvailability;
+  evidence: keyof typeof offerEvidence;
+}
+
+export const unknownOfferDetails: OfferDetails = { partId: "", condition: "unknown", availability: "unknown", evidence: "none" };
+
+export function isOfferDetails(input: unknown): input is OfferDetails {
+  if (!input || typeof input !== "object") return false;
+  const value = input as Record<string, unknown>;
+  return typeof value.partId === "string" && value.partId.length <= 100 &&
+    typeof value.condition === "string" && Object.hasOwn(offerConditions, value.condition) &&
+    typeof value.availability === "string" && Object.hasOwn(offerAvailability, value.availability) &&
+    typeof value.evidence === "string" && Object.hasOwn(offerEvidence, value.evidence) &&
+    (value.partId !== "" || value.evidence === "none");
+}
+
 export interface Offer {
   id: string;
   supplier: string;
@@ -33,6 +56,7 @@ export interface Offer {
   note: string;
   simulated: boolean;
   currency: Currency;
+  details?: OfferDetails;
 }
 
 export function parseQuantity(input: string): number {

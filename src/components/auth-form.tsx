@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 import { initialFormState, type FormState } from "../auth/input";
 import { announceSessionBoundary, announceVerifiedOwner } from "../auth/session-boundary";
 import { AppearancePicker } from "./appearance";
@@ -27,6 +28,7 @@ type AuthFormProps = {
   pending: string;
   secondary?: boolean;
   sessionChange?: boolean;
+  submitArtwork?: ReactNode;
 };
 
 const subscribeToHydration = () => () => {};
@@ -36,13 +38,14 @@ export function VerifiedSessionNotice({ owner }: { owner: string }) {
   return null;
 }
 
-export function AuthForm({ action, fields = [], hidden, submit, pending, secondary, sessionChange }: AuthFormProps) {
+export function AuthForm({ action, fields = [], hidden, submit, pending, secondary, sessionChange, submitArtwork }: AuthFormProps) {
   const [state, formAction, working] = useActionState(action, initialFormState);
   const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const [values, setValues] = useState<Record<string, string>>({});
   const errorId = useId();
   const selected = values.experience ?? fields.find(field => field.name === "experience")?.value;
   const errorRef = useRef<HTMLDivElement>(null);
+  const submitLabel = !hydrated ? "Loading form…" : working ? pending : submit;
   useEffect(() => {
     if (state.error) errorRef.current?.focus();
   }, [state]);
@@ -78,8 +81,9 @@ export function AuthForm({ action, fields = [], hidden, submit, pending, seconda
         {field.help && <small id={field.name + "-help"}>{field.help}</small>}
       </div>;
     })}
-    <button className={secondary ? "button auth-secondary" : "button primary auth-primary"} disabled={!hydrated || working} type="submit">
-      {!hydrated ? "Loading form…" : working ? pending : submit}
+    <button className={submitArtwork ? "button auth-provider" : secondary ? "button auth-secondary" : "button primary auth-primary"}
+      aria-label={submitArtwork ? submitLabel : undefined} disabled={!hydrated || working} type="submit">
+      {submitArtwork && hydrated && !working ? submitArtwork : submitLabel}
     </button>
   </form>;
 }

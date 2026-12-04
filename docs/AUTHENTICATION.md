@@ -12,6 +12,7 @@ Phase 5C connects the account screens to Supabase Auth and the Phase 5B account 
 | `/auth/verify` | Confirmation and resend, recovery request acknowledgement and invalid-link guidance |
 | `/auth/forgot` | Request a password recovery email |
 | `/auth/callback` | Exchange a Supabase PKCE code using the browser's original verifier |
+| `/auth/callback/google` | Complete the optional Google PKCE flow and continue to the account |
 | `/auth/confirm` | Validate a supported token-hash link on explicit form submission |
 | `/auth/reset` | Set a new password using a verified, recent recovery session |
 | `/onboarding` | Create an owner-scoped profile or continue to the local workspace |
@@ -35,6 +36,24 @@ The built-in email service sends to addresses belonging to the Supabase organiza
 For a controlled live run, reserve one email for registration and one for recovery. Verify pre-confirmation sign-in refusal, confirmation, onboarding, persistent sessions, profile editing, sign-out, recovery and login with the updated password. Use separately authorized sends in a later quota window for fresh technician and supplier accounts. Capture status and route paths without query strings. Keep credentials and email links out of logs, screenshots and Git. Clean up by exact IDs created in the run. The browser regression suite uses a loopback test service and sends no emails.
 
 For a later approved custom-template configuration, confirmation can link to `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email` and recovery can use `type=recovery`. The page asks the user to continue before consuming the one-time token. [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates)
+
+## Optional Google Sign-In
+
+The sign-in page can start Google OAuth through the existing Supabase server client. The dedicated app callback consumes the browser-bound PKCE flow and shares the existing account and onboarding logic. Google profile metadata does not grant application roles. The provider button uses Google's pre-approved artwork in the existing PartLink sign-in shell. [Supabase Google guide](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) · [Google branding](https://developers.google.com/identity/branding-guidelines)
+
+| Setup area | Development value |
+| --- | --- |
+| Google Auth Platform branding | App name `PartLink AI`. Choose an owner-controlled support email and developer contact. |
+| Google Auth Platform audience | External, Testing. Add the Google accounts you will use as test users. |
+| Google Auth Platform data access | `openid`, `https://www.googleapis.com/auth/userinfo.email`, `https://www.googleapis.com/auth/userinfo.profile`. |
+| Google OAuth client type | Web application. Use a descriptive name such as `PartLink AI Web`. |
+| Google Authorized JavaScript origins | `http://localhost:3000` |
+| Google Authorized redirect URI | `https://zfbetdpwvkszwslmcrgp.supabase.co/auth/v1/callback` |
+| Supabase Google provider | Enter the OAuth client ID and secret in the Google provider settings. Keep nonce validation enabled. |
+| Supabase Redirect URLs | Add `http://localhost:3000/auth/callback/google` alongside the existing email callback. |
+| Ignored local environment | Set `PARTLINK_AUTH_ORIGIN=http://localhost:3000` and `PARTLINK_GOOGLE_SIGN_IN_ENABLED=1` after provider and callback setup. Open the app on `http://localhost:3000`. |
+
+Keep the Google client secret in Supabase provider settings. For an approved HTTPS host, add that exact origin in Google, add its exact `/auth/callback/google` and any approved email callback to Supabase, and set the deployed `PARTLINK_AUTH_ORIGIN` to the HTTPS origin. Keep the Google redirect URI pointed at the Supabase callback. Guest access remains available with the feature disabled or before provider setup.
 
 ## Identity and authorization
 

@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AuthForm, VerifiedSessionNotice, type AuthField } from "../../../components/auth-form";
 import { AuthShell } from "../../../components/auth-shell";
 import {
-  confirmEmail, forgotPassword, resend, resetPassword, signIn, signUp,
+  confirmEmail, forgotPassword, resend, resetPassword, signIn, signInWithGoogle, signUp,
 } from "../../../auth/actions";
+import { googleSignInEnabled } from "../../../auth/config";
 import { confirmationType, linkToken } from "../../../auth/input";
 import { requireAccount } from "../../../auth/server";
 import { experienceField } from "../../../auth/profile-fields";
@@ -41,6 +43,7 @@ const signInMessages: Record<string, string> = {
   expired: "Your session has expired. Sign in again to continue.",
   required: "Sign in to access your account.",
   unavailable: "Account service is temporarily unavailable. You can still use the local workspace.",
+  "google-incomplete": "Google Sign-In did not finish. Try again, sign in with email, or continue to the workspace.",
   "signed-out": "You’re signed out.",
 };
 
@@ -54,6 +57,8 @@ export default async function AuthPage({ params, searchParams }: {
         ? signInMessages[query.state] : undefined;
       return <AuthShell title="Sign in" description="Access your PartLink AI account. Your device-local work stays on this device.">
         {state && <p role="status" className="auth-message">{state}</p>}
+        {googleSignInEnabled() && <AuthForm sessionChange action={signInWithGoogle} submit="Sign in with Google" pending="Opening Google…"
+          submitArtwork={<Image src="/brand/google-sign-in.png" alt="" width={180} height={40} unoptimized />} />}
         <AuthForm sessionChange action={signIn} fields={[email, password]} submit="Sign in" pending="Signing in…" />
         <div className="auth-links">
           <Link href="/auth/forgot">Forgot password?</Link>

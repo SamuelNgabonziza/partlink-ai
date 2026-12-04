@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 const samplePassword = "Synthetic-password-5c";
 const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -8,6 +8,7 @@ export async function startAuthStub() {
   const users = new Map();
   const profiles = new Map();
   const sessions = new Map();
+  const googleCodes = new Map();
   const workspace = new Map();
   function addUser(email, accountExperience, profile) {
     const user = {
@@ -21,6 +22,8 @@ export async function startAuthStub() {
     return user;
   }
   addUser("consumer@example.invalid", "consumer");
+  const googleUser = addUser("google@example.invalid", "consumer");
+  googleUser.app_metadata = { provider: "google", providers: ["google"] };
   for (const browser of ["chromium", "webkit"]) {
     for (const identity of ["a", "b"]) addUser("sync-" + browser + "-" + identity + "@example.invalid", "technician", "Synthetic Workspace " + identity.toUpperCase());
   }
@@ -58,6 +61,17 @@ export async function startAuthStub() {
       const user = active && !active.revoked && !active.requiresRefresh ? active.user : undefined;
       const account = users.get(body.email);
       switch (url.pathname) {
+        case "/auth/v1/authorize": {
+          const callback = url.searchParams.get("redirect_to");
+          const challenge = url.searchParams.get("code_challenge");
+          if (method !== "GET" || url.searchParams.get("provider") !== "google" ||
+              callback !== "http://127.0.0.1:3100/auth/callback/google" || !/^[A-Za-z0-9_-]{43}$/.test(challenge ?? "") ||
+              url.searchParams.get("code_challenge_method")?.toLowerCase() !== "s256") return error(400, "validation_failed");
+          const code = randomUUID();
+          googleCodes.set(code, challenge);
+          response.writeHead(302, { Location: callback + "?code=" + code });
+          return response.end();
+        }
         case "/auth/v1/token": {
           const grant = url.searchParams.get("grant_type");
           if (grant === "refresh_token") {
@@ -67,6 +81,14 @@ export async function startAuthStub() {
             return json(200, session(before.user));
           }
           if (grant === "pkce") {
+            const challenge = googleCodes.get(body.auth_code);
+            if (challenge) {
+              googleCodes.delete(body.auth_code);
+              if (typeof body.code_verifier !== "string" || createHash("sha256").update(body.code_verifier).digest("base64url") !== challenge) {
+                return error(400, "bad_code_verifier");
+              }
+              return json(200, session(googleUser));
+            }
             if (!body.code_verifier || body.auth_code !== "synthetic-pkce-code") return error(400, "bad_code_verifier");
             return json(200, session(users.get("recover@example.invalid").user));
           }

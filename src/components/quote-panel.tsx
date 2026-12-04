@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { Calculator, ClipboardList, Scale } from "lucide-react";
-import { calculateQuote, formatMoney, landedCost, parseMoney, parseQuantity } from "../workflow/quotation.ts";
+import { calculateQuote, formatMoney, parseMoney, parseQuantity } from "../workflow/quotation.ts";
 import type { QuoteInput } from "../workflow/quotation.ts";
 import type { RepairDraft } from "../workflow/repair.ts";
+import { rankSupplierOffers } from "../workflow/supplier-ranking.ts";
 import { Empty, Feedback, Panel, errorMessage } from "./ui";
 
 const fields: { key: keyof QuoteInput; label: string }[] = [
@@ -23,26 +24,21 @@ export function QuotePanel({ draft, change, onSave, canSave, result, onCalculate
   const [error, setError] = useState<{ message: string; field?: keyof QuoteInput } | null>(null);
   const money = (amount: number) => formatMoney(amount, draft.currency);
   const selected = draft.offers.find(offer => offer.id === draft.selectedOfferId);
+  const groups = rankSupplierOffers(draft);
   return <>
     <Panel title="Compare recorded offers" icon={Scale} description="Landed prices reflect the current quantity and transport. Offers are never checked for stock.">
-      {draft.offers.length ? <ul className="item-list offer-cards">
-        {draft.offers.map(offer => {
-          let total: number | null = null;
-          try { total = landedCost(offer.unitCost, offer.transport, parseQuantity(draft.quantity), offer.currency); }
-          catch { /* The row remains disabled until the quantity and quote are usable. */ }
-          const usable = total !== null && offer.currency === draft.currency;
-          return <li key={offer.id}>
+      {groups.length ? groups.map(({ simulated, entries }) => <section key={String(simulated)} className="stack">
+        <h3>{simulated ? "Simulated offers" : "Recorded replies · unverified"}</h3>
+        <ul className="item-list offer-cards">{entries.map(({ offer, total, reason, usable, recommended }) => <li key={offer.id}>
             <span><strong>{offer.supplier}</strong><small>{offer.simulated ? "Simulated offer" : "User-entered · unverified"} · {
               total === null ? "Invalid quantity or amount" : formatMoney(total, offer.currency) + " landed"
-            }</small></span>
+            }</small><small>{recommended ? "Recommended training offer · " : ""}{reason}</small></span>
             <button className="button secondary" disabled={!usable} aria-pressed={selected?.id === offer.id}
               onClick={() => {
                 setError(null);
                 change({ selectedOfferId: offer.id, quote: { ...draft.quote, unitCost: offer.unitCost, transport: offer.transport } });
               }}>{selected?.id === offer.id ? "Selected" : "Use offer"}</button>
-          </li>;
-        })}
-      </ul> : <Empty>Add a supplier response in the sourcing step or enter costs directly below.</Empty>}
+          </li>)}</ul></section>) : <Empty>Add a supplier response in the sourcing step or enter costs directly below.</Empty>}
     </Panel>
     <div className="grid two">
       <Panel title="Repair estimate" icon={Calculator} description={"Currency " + draft.currency + " · quantity " + (draft.quantity || "not set")}>
@@ -80,6 +76,7 @@ export function QuotePanel({ draft, change, onSave, canSave, result, onCalculate
       <Panel title="Quotation summary" icon={ClipboardList} className="quote-summary" description="An estimate based on entered costs and charges.">
         {result ? <div role="status" className="stack">
           {selected?.simulated && <p className="simulation-note">Based on a simulated supplier offer.</p>}
+          {selected && !selected.simulated && <p className="simulation-note">Provisional estimate from a user-entered reply.</p>}
           <dl className="totals">
             <div><dt>Sourcing cost</dt><dd>{money(result.sourcing)}</dd></div>
             <div><dt>Total repair cost</dt><dd>{money(result.cost)}</dd></div>

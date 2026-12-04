@@ -6,8 +6,9 @@ import { catalogue, describeModel, evaluateDemoFit, verdictLabels } from "../wor
 import type { RepairDraft } from "../workflow/repair.ts";
 import { Empty, Panel } from "./ui";
 
-export function CompatibilityPanel({ draft, change, checked, onCheck, onNext }: {
+export function CompatibilityPanel({ draft, suggestedPartIds = [], change, checked, onCheck, onNext }: {
   draft: RepairDraft;
+  suggestedPartIds?: string[];
   change: (patch: Partial<RepairDraft>) => void;
   checked: boolean;
   onCheck: () => void;
@@ -24,7 +25,8 @@ export function CompatibilityPanel({ draft, change, checked, onCheck, onNext }: 
   const result = checked ? evaluateDemoFit(draft) : null;
   const component = catalogue.components.find(item => item.id === draft.componentId);
   const labels = Object.fromEntries(model?.fields.map(field => [field.id, field.label]) ?? []);
-  const alternatives = result && selected ? parts.filter(part => part.id !== selected.id).flatMap(part => {
+  const suggestions = parts.filter(part => suggestedPartIds.includes(part.id));
+  const alternatives = result ? parts.filter(part => part.id !== selected?.id).flatMap(part => {
     const fit = evaluateDemoFit({ ...draft, partId: part.id });
     return fit.verdict === "documented-compatible" || fit.verdict === "conditional-compatibility" ? [{ part, fit }] : [];
   }) : [];
@@ -56,6 +58,7 @@ export function CompatibilityPanel({ draft, change, checked, onCheck, onNext }: 
             {parts.map(part => <option value={part.id} key={part.id}>{part.partNumber} · {part.name}</option>)}
           </select>
         </label>
+        {suggestions.length > 0 && <p className="hint">Label suggestions: {suggestions.map(part => part.partNumber).join(", ")}. Match the printed part number before selecting it.</p>}
         {questions.map(field => <label key={field.id}>{field.label}
           <select value={draft.configuration[field.id] ?? ""}
             onChange={event => edit({ configuration: { ...draft.configuration, [field.id]: event.target.value || null } })}>
@@ -68,7 +71,7 @@ export function CompatibilityPanel({ draft, change, checked, onCheck, onNext }: 
     </Panel>
     <Panel title="Compatibility result" icon={GitFork} className="fit-panel" description={"PartGraph · Synthetic catalogue · " + catalogue.revisionId}>
       {!result ? <Empty>Choose a part and check fit. You can leave a configuration field unknown.</Empty> : <>
-        <Result result={result} labels={labels} />
+        <Result result={result} labels={labels} configuration={draft.configuration} />
         <button className="button primary" onClick={onNext}>Continue to supplier enquiry <ArrowRight size={17} aria-hidden /></button>
       </>}
     </Panel>
@@ -76,14 +79,22 @@ export function CompatibilityPanel({ draft, change, checked, onCheck, onNext }: 
     {alternatives.length > 0 && <Panel title="Evidence-supported alternatives" icon={Box}
       description="Each option uses the selected device and your current configuration.">
       <ul className="item-list">{alternatives.map(({ part, fit }) => <li key={part.id}>
-        <span><strong translate="no">{part.partNumber}</strong><small>{part.name} · {fit.verdict === "documented-compatible" ? "Documented in this fixture" : "Requires configuration"}</small></span>
+        <span><strong translate="no">{part.partNumber}</strong><small>{part.name} · {fit.verdict === "documented-compatible" ? "Documented in this fixture" :
+          "Check " + fit.missingFields.map(field => labels[field] ?? field).join(", ")}</small></span>
         <button className="button secondary" onClick={() => edit({ partId: part.id })}>Review {part.partNumber}</button>
       </li>)}</ul>
     </Panel>}
   </>;
 }
 
-function Result({ result, labels }: { result: CompatibilityResult; labels: Record<string, string> }) {
+const evidenceDisposition = {
+  supports: "Supports this configuration", opposes: "Rules out this configuration",
+  pending: "Needs configuration", "outside-scope": "Different configuration scope",
+};
+
+function Result({ result, labels, configuration }: {
+  result: CompatibilityResult; labels: Record<string, string>; configuration: RepairDraft["configuration"];
+}) {
   const conflicts = [...new Set(result.evidence.flatMap(item => item.contradictedFields))];
   return <div className="stack result">
     <div className={"verdict-hero " + result.verdict} role="status">
@@ -92,7 +103,7 @@ function Result({ result, labels }: { result: CompatibilityResult; labels: Recor
     </div>
     {result.missingFields.length > 0 && <p><strong>Still needed:</strong> {result.missingFields.map(id => labels[id] ?? id).join(", ")}</p>}
     {conflicts.length > 0 && <p className="fit-caution"><CircleAlert size={17} aria-hidden />
-      <span><strong>Configuration differs:</strong> {conflicts.map(id => labels[id] ?? id).join(", ")}.</span></p>}
+      <span><strong>Configuration differs:</strong> {conflicts.map(id => (labels[id] ?? id) + (configuration[id] ? " (entered " + configuration[id] + ")" : "")).join(", ")}.</span></p>}
     {result.evidence.length > 0 && <details>
       <summary>View evidence references</summary>
       <table className="data-table">
@@ -103,8 +114,8 @@ function Result({ result, labels }: { result: CompatibilityResult; labels: Recor
             <a target="_blank" rel="noreferrer" href="/demo-evidence.txt"><FileText size={13} aria-hidden />{citation.source.title} · {citation.locator}</a>
             <small>Fixture reviewed {item.verifiedOn}</small>
           </div>)}</td>
-          <td><strong className="capital">{item.disposition.replace("-", " ")}</strong>
-            {item.conditions.map(field => <small key={field.fieldId}>{labels[field.fieldId] ?? field.fieldId}: {field.value}</small>)}</td>
+          <td><strong>{evidenceDisposition[item.disposition]}</strong>
+            {item.conditions.map(field => <small key={field.fieldId}>{labels[field.fieldId] ?? field.fieldId}: evidence requires {field.value} · entered {configuration[field.fieldId] || "unknown"}</small>)}</td>
         </tr>)}</tbody>
       </table>
     </details>}

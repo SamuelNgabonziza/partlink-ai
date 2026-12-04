@@ -1,5 +1,11 @@
 import "server-only";
 
+export const googleCallbackPath = "/auth/callback/google";
+
+export function googleSignInEnabled() {
+  return process.env.PARTLINK_GOOGLE_SIGN_IN_ENABLED === "1";
+}
+
 export function authConfig() {
   const { NEXT_PUBLIC_SUPABASE_URL: value, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key } = process.env;
 

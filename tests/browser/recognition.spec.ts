@@ -123,6 +123,27 @@ test("ordinary text lookup does not load OCR assets", async ({ page }) => {
   expect(ocrRequests).toEqual([]);
 });
 
+test("typed symptom matching suggests a category without fetching models or inferring fit", async ({ page, baseURL }) => {
+  const unwantedRequests: string[] = [];
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.origin === new URL(baseURL!).origin && !url.pathname.startsWith("/ocr/")) return route.continue();
+    unwantedRequests.push(url.pathname);
+    return route.abort();
+  });
+  await page.goto("/");
+  const input = page.getByLabel("Search the repair catalogue");
+  await input.fill("Arcfield A14: the cursor drifts as my fingers move over the surface");
+  await input.press("Enter");
+  await expect(page.getByText(/The request suggests a touchpad/)).toBeVisible();
+  await page.getByRole("button", { name: "Confirm Arcfield A14", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Component", exact: true })).toHaveValue("touchpad-assembly");
+  await expect(page.getByLabel("Candidate part")).toHaveValue("");
+  await page.getByRole("button", { name: "Check compatibility", exact: true }).click();
+  await expect(page.getByText("Insufficient information", { exact: true })).toBeVisible();
+  expect(unwantedRequests).toEqual([]);
+});
+
 test("core text workflow stays usable without OCR downloads on a constrained network", async ({ page, context, browser, browserName }) => {
   test.skip(browserName !== "chromium", "Network and CPU emulation require Chromium CDP");
   test.setTimeout(120_000);

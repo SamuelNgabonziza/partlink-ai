@@ -1,6 +1,7 @@
 import type { Catalogue } from "../catalogue/types.ts";
 import { correctionGroup } from "./part-adapt.ts";
 import type { RankingPreferences } from "./part-adapt.ts";
+import { suggestRepairIntent } from "./repair-intent.ts";
 
 const signalOrder = { identifier: 4, "ocr-correction": 3, "short-token": 2, "part-cross-reference": 1 } as const;
 type Strength = keyof typeof signalOrder;
@@ -84,8 +85,10 @@ export function identifyCandidates(catalogue: Catalogue, input: string, options:
   }).sort((a, b) => signalOrder[b.strength] - signalOrder[a.strength] || preferenceScore(b.learned) - preferenceScore(a.learned));
   const touchpad = /\b(TOUCHPAD|TRACKPAD|TOUCH PAD|TRACK PAD)\b/.test(text);
   const keyboard = /\b(KEYBOARD|KEY BOARD|KEYCAPS)\b/.test(text);
-  const category: "touchpad" | "keyboard" | null = touchpad === keyboard ? null : touchpad ? "touchpad" : "keyboard";
-  return { source, models, parts, partMatches, category, mentionedManufacturerIds,
+  const explicitCategory = touchpad === keyboard ? null : touchpad ? "touchpad" as const : "keyboard" as const;
+  const inferredCategory = source === "typed" && !touchpad && !keyboard && !parts.length ? suggestRepairIntent(text) : null;
+  const category = explicitCategory ?? inferredCategory;
+  return { source, models, parts, partMatches, category, inferredCategory, mentionedManufacturerIds,
     ambiguous: models.length > 1 || parts.length > 1,
     needsReview: models.some(item => item.strength !== "identifier") || partMatches.some(item => item.method !== "exact") };
 }

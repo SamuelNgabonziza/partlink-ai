@@ -203,6 +203,7 @@ export function Identification({ initialQuery = "", onConfirm, ranking }: {
           candidates.models.length > 1 ? candidates.models.length + " models matched." : "No matching models."}</span>
         {scan && <p>First-pass OCR score {Math.round(scan.confidence)} / 100 · {scan.elapsedMs} ms. {scan.passes === 2 && "An enhanced crop was also checked. "}Verify the printed identifiers.</p>}
         {candidates.ambiguous && <p>Several identifiers matched. Choose the one you can verify.</p>}
+        {candidates.inferredCategory && <p>The request suggests a {candidates.inferredCategory}. Confirm the device and review the component before checking fit.</p>}
         {!candidates.ambiguous && candidates.needsReview && <p>This suggestion needs a check against the printed label.</p>}
         {candidates.parts.length > 0 && <p>Part identifiers: {candidates.parts.map(part => part.partNumber).join(", ")}.</p>}
         {candidates.partMatches.some(item => item.method === "ocr-correction") && <p>Possible OCR correction: {candidates.partMatches.filter(item => item.method === "ocr-correction").map(item => item.part.partNumber).join(", ")}. Verify each character.</p>}

@@ -5,7 +5,7 @@ import { openDisclosure } from "./disclosures";
 test("the guest assistant takes a repair from identification through reviewed fit and costs", async ({ page }) => {
   await mkdir("artifacts/phase9d", { recursive: true });
   await page.goto("/");
-  await page.getByRole("link", { name: "Open repair assistant" }).click();
+  await page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "Assistant", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Repair assistant", exact: true })).toBeVisible();
   await page.getByLabel("Repair problem or part number").fill("The touchpad on my Arcfield A14 stopped clicking");
   await page.getByRole("button", { name: "Get guidance" }).click();

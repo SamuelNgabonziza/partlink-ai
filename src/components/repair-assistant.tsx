@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowRight, Calculator, Compass, RotateCcw, Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { AssistantInput, AssistantResult, Task } from "../assistant/contracts";
 import { readBrowserRanking } from "./use-part-adapt";
 import { formatMoney } from "../workflow/quotation";
@@ -29,6 +29,21 @@ export function RepairAssistant({ owner }: { owner: string | undefined }) {
   const [useRanking, setUseRanking] = useState(false);
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
+  const openQuestion = useEffectEvent(() => {
+    let question: string | null;
+    try {
+      question = sessionStorage.getItem("partlink.assistant.question");
+      sessionStorage.removeItem("partlink.assistant.question");
+    } catch { return; }
+    if (question?.trim()) {
+      setMessage(question.slice(0, 640));
+      void ask(undefined, {}, undefined, question.slice(0, 640));
+    }
+  });
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => openQuestion());
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   async function ask(task?: Task, next: Selection = selection, estimate?: AssistantInput["estimate"], override?: string) {
     const text = (override ?? message).trim();
@@ -76,7 +91,7 @@ export function RepairAssistant({ owner }: { owner: string | undefined }) {
   const assessment = result?.compatibility;
   const question = result?.clarification?.question;
   return <div className="stack repair-assistant">
-    <header className="assistant-heading">
+    <header className="assistant-heading premium-section-heading">
       <div><h1>Repair assistant</h1><p>Describe a problem and work through identification, fit, sourcing, and costs.</p></div>
       <Link className="button secondary" href={owner ? "/account/workspace" : "/guest"} prefetch={false}>Open workspace <ArrowRight size={16} aria-hidden /></Link>
     </header>
@@ -118,7 +133,7 @@ export function RepairAssistant({ owner }: { owner: string | undefined }) {
             {row.personalization && <p className="hint">{row.personalization}</p>}
             <button className="button secondary" disabled={pending} onClick={() => selectPart(row)}>Check {row.label}</button>
           </div>)}</div>}
-          {assessment && <div className="stack">
+          {assessment && <div className="stack assistant-evidence">
             <p className={"verdict-hero " + assessment.verdict}><strong>{pretty(assessment.verdict)}</strong>{assessment.part && " · " + assessment.part}
               {assessment.provenance === "synthetic" && " · Synthetic evidence"}</p>
             {assessment.matching.length > 0 && <p><strong>Matches </strong>{assessment.matching.join(", ")}</p>}

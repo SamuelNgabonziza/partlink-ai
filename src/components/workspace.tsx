@@ -3,7 +3,8 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowRight, Bookmark, Camera, Check, Clock3, Laptop, LayoutGrid, Plus, Search, Settings, Wrench } from "lucide-react";
+import { ArrowRight, Bookmark, Camera, Check, Clock3, Compass, Laptop, LayoutGrid, Plus, Radar, Search, Settings, Wrench } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { catalogue, describeModel } from "../workflow/demo-catalogue.ts";
 import { newRepair } from "../workflow/repair-draft.ts";
 import type { RepairDraft } from "../workflow/repair-draft.ts";
@@ -62,6 +63,7 @@ export function Workspace({ accountMenu }: { accountMenu?: ReactNode }) {
 type AccountControls = {
   owner: string;
   canSource: boolean;
+  canSupply: boolean;
   banner: ReactNode; settings: ReactNode; canSave: boolean; label: string;
   experience: "Consumer" | "Technician" | "Supplier" | null;
   base: (id: string) => number;
@@ -265,8 +267,14 @@ export function RepairWorkspace({ data, error, update, account, accountMenu, ini
     <aside className="sidebar">
       <Brand sidebar />
       <nav aria-label="Workspace navigation">
-        {navigation.map(({ id, icon: Icon, label }) => <button key={id} type="button" onClick={() => navigate(id)}
-          aria-current={view === id ? "page" : undefined}><Icon size={19} aria-hidden /><span>{label}</span></button>)}
+        {navigation.map(({ id, icon: Icon, label }) => <div className="workspace-nav-row" key={id}>
+          <button type="button" onClick={() => navigate(id)}
+            aria-current={view === id ? "page" : undefined}><Icon size={19} aria-hidden />
+            <span>{label}</span></button>
+          {id === "dashboard" && <Link href="/assistant" prefetch={false}><Compass size={19} aria-hidden /> <span>Assistant</span></Link>}
+          {id === "job" && (account?.canSource || account?.canSupply) &&
+            <Link href="/account/sourcing" prefetch={false}><Radar size={19} aria-hidden /> <span>{account.canSource ? "Sourcing" : "Inbox"}</span></Link>}
+        </div>)}
       </nav>
     </aside>
     <div className="app-body">
@@ -283,7 +291,7 @@ export function RepairWorkspace({ data, error, update, account, accountMenu, ini
         {error && <Feedback error>{error}</Feedback>}
         {message && !(view === "job" && visibleStep === 3) && <Feedback>{message}</Feedback>}
         {saveError && <Feedback error>{saveError}</Feedback>}
-        {view === "dashboard" && <Dashboard account={Boolean(account)} experience={account?.experience ?? null} data={data} ranking={ranking} onStart={startJob} onOpen={reopen} onModule={openModule} heading={title}
+        {view === "dashboard" && <Dashboard account={Boolean(account)} canSupply={Boolean(account?.canSupply)} data={data} ranking={ranking} onStart={startJob} onOpen={reopen} onModule={openModule} heading={title}
           onHistory={() => navigate("history")} />}
         {view === "history" && (account ? <AccountHistoryContent render={account.renderHistory} open={reopen} start={() => startJob()} /> : <History data={data} onOpen={reopen} onStart={() => startJob()} />)}
         {view === "settings" && account?.settings}
@@ -371,10 +379,10 @@ function AccountHistoryContent({ render, open, start }: {
   return render(open, start);
 }
 
-function Dashboard({ account, experience, data, ranking, onStart, onOpen, onModule, heading, onHistory }: {
+function Dashboard({ account, canSupply, data, ranking, onStart, onOpen, onModule, heading, onHistory }: {
   data: WorkspaceData;
   account: boolean;
-  experience: AccountControls["experience"];
+  canSupply: boolean;
   ranking: RankingPreferences;
   onStart: (modelId?: string, query?: string, scan?: boolean, componentId?: string) => void;
   onOpen: (job: SavedJob) => void;
@@ -386,24 +394,33 @@ function Dashboard({ account, experience, data, ranking, onStart, onOpen, onModu
     .sort((first, second) => (data.manufacturerCounts[second.id] ?? 0) - (data.manufacturerCounts[first.id] ?? 0));
   const completed = familiarRepair(catalogue, ranking);
   return <>
-    <section className="overview-hero">
-      <div className="hero-copy">
-        <h1 ref={heading} tabIndex={-1}>Repair workspace</h1>
-        <p>{experience === "Technician" ? "Look up a part, check its fit and prepare a repair estimate." :
-          experience === "Supplier" ? "Look up devices and compare replies you’ve recorded." :
-          "Start with your device model, a part number or a description of the problem."}</p>
+    <section className="overview-hero premium-hero">
+      <div className="stack premium-hero-main">
+        <div className="hero-copy">
+          <h1 ref={heading} tabIndex={-1}>Repair workspace</h1>
+          <p>{canSupply ? "Review shared requests and find parts in your catalogue." :
+            "Find the right component, check the evidence and price the repair."}</p>
+        </div>
+        <DashboardSearch onStart={onStart} />
+        <div className="examples"><span>Try an example</span>{["Arcfield A14", "AX-T14-201", "Arcfield A14 touchpad stopped clicking"].map(value =>
+          <button className="example" type="button" key={value} onClick={() => onStart(undefined, value)}>
+            {value}</button>)}</div>
+        <p className="hint">Demo catalogue · Synthetic devices, evidence and sample offers</p>
       </div>
-      <DashboardSearch onStart={onStart} />
-      <div><Link className="button secondary" href="/assistant" prefetch={false}>Open repair assistant <ArrowRight size={16} aria-hidden /></Link></div>
+      <div className="hero-guide">
+        <Compass size={25} aria-hidden />
+        <h2>What you can check</h2>
+        <ul>
+          <li>Which device or part you have</li>
+          <li>What fits and what you still need to confirm</li>
+          <li>How much the repair could cost</li>
+        </ul>
+      </div>
+    </section>
       {completed && <div className="actions">
         <button type="button" className="button secondary" onClick={() => onStart(completed.model, "", false, completed.componentId)}>Start a similar repair</button>
         <span className="hint">Based on your confirmed repair history on this browser</span>
       </div>}
-      <div className="examples"><span>Try an example</span>{["Arcfield A14", "AX-T14-201", "Arcfield A14 touchpad stopped clicking"].map(value =>
-        <button className="example" type="button" key={value} onClick={() => onStart(undefined, value)}>
-          <Search size={14} aria-hidden />{value}</button>)}</div>
-    </section>
-    <p className="demo-note">Demo catalogue · Synthetic devices, evidence and sample offers</p>
     {data.recent.length === 0 && data.jobs.length === 0 ? <Panel title="Saved devices and repairs" icon={Bookmark}
       description={account ? "Devices and repairs you save to this account appear in History." : "When local history is on, saved records appear in History on this browser."}>
       <button className="button quiet" onClick={onHistory}>View history <ArrowRight size={16} aria-hidden /></button>
@@ -433,18 +450,27 @@ function Dashboard({ account, experience, data, ranking, onStart, onOpen, onModu
 }
 
 function DashboardSearch({ onStart }: { onStart: (modelId?: string, query?: string, scan?: boolean) => void }) {
+  const router = useRouter();
   const canSearch = useSyncExternalStore(hydrationSubscription, () => true, () => false);
   return <div className="hero-actions">
     <form className="search-bar" aria-busy={!canSearch} onSubmit={event => {
       event.preventDefault();
       const value = new FormData(event.currentTarget).get("lookup");
-      if (typeof value === "string" && value.trim()) onStart(undefined, value.trim());
+      if (typeof value !== "string" || !value.trim()) return;
+      if ((event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "assistant") {
+        try { sessionStorage.setItem("partlink.assistant.question", value.trim()); }
+        catch { onStart(undefined, value.trim()); return; }
+        router.push("/assistant");
+      } else onStart(undefined, value.trim());
     }}>
       <Search size={21} aria-hidden />
       <label className="sr-only" htmlFor="overview-lookup">Search the repair catalogue</label>
       <input id="overview-lookup" name="lookup" placeholder="Model, part or symptom…" required
         autoComplete="off" spellCheck={false} maxLength={320} />
-      <button className="button primary search-submit" type="submit" disabled={!canSearch}>Search</button>
+      <div className="search-choices">
+        <button className="button secondary search-submit" type="submit" disabled={!canSearch}>Search</button>
+        <button className="button primary search-submit" value="assistant" type="submit" disabled={!canSearch}>Ask assistant</button>
+      </div>
     </form>
     <div className="actions">
       <button className="button secondary" type="button" disabled={!canSearch} onClick={() => onStart(undefined, "", true)}><Camera size={18} aria-hidden />Scan a device label</button>

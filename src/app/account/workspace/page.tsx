@@ -22,9 +22,10 @@ export default async function AccountWorkspacePage({ searchParams }: { searchPar
     ? identity.accountType + " workspace" : "Account workspace";
   const initialRepair = readDemoHandoff(await searchParams);
   const canSource = record.roles.includes("technician");
+  const canSupply = record.roles.includes("supplier") && Boolean(record.supplierProfile);
   const sourcingHistory = canSource ? await readSourcingHistory(auth.client, user.id).catch(() => null) : null;
   return <AccountWorkspace key={user.id + JSON.stringify(initialRepair ?? null)} owner={user.id} account={user.email ?? identity.name} experience={identity.accountType}
-    canSource={canSource} sourcingHistory={sourcingHistory}
+    canSource={canSource} canSupply={canSupply} sourcingHistory={sourcingHistory}
     initialRepair={initialRepair}
     workspaceLabel={workspaceLabel}
     accountMenu={<ProfileMenu identity={identity} />} />;

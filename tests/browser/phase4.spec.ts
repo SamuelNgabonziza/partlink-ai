@@ -112,9 +112,7 @@ for (const [layout, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 
 
       await page.goto("/about");
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await page.getByRole("link", { name: "Modules", exact: true }).click();
-      await expect(page).toHaveURL(/#modules$/);
-      await page.getByRole("link", { name: "Workflow", exact: true }).click();
+      await page.getByRole("link", { name: "How it works", exact: true }).click();
       await expect(page).toHaveURL(/#workflow$/);
       await capture("landing");
       if (theme === "dark") await expectAccessible(page);

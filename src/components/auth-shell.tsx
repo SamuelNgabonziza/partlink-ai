@@ -24,8 +24,8 @@ export async function AuthShell({ title, description, children, identity: suppli
     <main className="auth-main" id="auth-main" tabIndex={-1}>
       <aside className="auth-story">
         <Cpu size={36} strokeWidth={1.45} aria-hidden />
-        <p className="auth-story-title">Identify.<br />Verify.<br />Source.<br />Repair.</p>
-        <p>Identify devices, check compatibility and organize repairs in one workspace.</p>
+        <p className="auth-story-title">Keep repairs moving.</p>
+        <p>Save your devices and estimates, pick up repairs in progress and manage your account preferences.</p>
       </aside>
       <div className="auth-card">
         {showWorkspaceLink && <Link className="auth-back" href={identity ? "/account/workspace" : "/guest"} prefetch={false}><ArrowLeft size={16} aria-hidden />

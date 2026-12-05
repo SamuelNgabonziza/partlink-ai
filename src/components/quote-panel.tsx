@@ -18,9 +18,9 @@ const fields: { key: keyof QuoteInput; label: string }[] = [
 ];
 
 export function QuotePanel({ draft, change, onSave, canSave, result, onCalculate, saveLabel, saveStatus, account, onSettings, onHistory }: {
-  draft: RepairDraft; change: (patch: Partial<RepairDraft>) => void; onSave: () => void; canSave: boolean;
+  draft: RepairDraft; change: (patch: Partial<RepairDraft>) => void; onSave?: () => void; canSave?: boolean;
   result: ReturnType<typeof calculateQuote> | null; onCalculate: (result: ReturnType<typeof calculateQuote>) => void;
-  saveLabel: string; saveStatus?: string; account: boolean; onSettings: () => void; onHistory: () => void;
+  saveLabel?: string; saveStatus?: string; account?: boolean; onSettings?: () => void; onHistory?: () => void;
 }) {
   const [error, setError] = useState<{ message: string; field?: keyof QuoteInput } | null>(null);
   const money = (amount: number) => formatMoney(amount, draft.currency);
@@ -89,8 +89,8 @@ export function QuotePanel({ draft, change, onSave, canSave, result, onCalculate
             <div><dt>Profit margin</dt><dd>{result.margin === null ? "Unavailable (zero revenue)" : result.margin.toFixed(1) + "%"}</dd></div>
           </dl>
         </div> : <Empty>Calculate to see the customer charge, estimated profit and margin.</Empty>}
-        <button className={result ? "button primary" : "button secondary"} onClick={onSave} disabled={!canSave}>{saveLabel}</button>
-        {!canSave && <div className="stack"><p className="hint">{account ? "Account saving is temporarily unavailable on this device." : "Turn on local history to keep this repair on this browser."}</p>
+        {onSave && <button className={result ? "button primary" : "button secondary"} onClick={onSave} disabled={!canSave}>{saveLabel}</button>}
+        {onSave && !canSave && <div className="stack"><p className="hint">{account ? "Account saving is temporarily unavailable on this device." : "Turn on local history to keep this repair on this browser."}</p>
           <button type="button" className="button quiet" onClick={onSettings}>Open storage settings</button></div>}
         {saveStatus && <p className="hint" role="status">{saveStatus}</p>}
         {saveStatus && <button type="button" className="button quiet" onClick={onHistory}>View History</button>}

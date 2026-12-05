@@ -13,11 +13,12 @@ import { demoHandoffLink } from "../workflow/demo-handoff";
 import { Panel } from "./ui";
 import { PartGraphQuestions } from "./part-graph-questions";
 
-export function PrivatePartGraph({ record, evidence, asOf, evidenceUnavailable }: {
+export function PrivatePartGraph({ record, evidence, asOf, evidenceUnavailable, canSource }: {
   record: PrivatePartSummary & { original: Json };
   evidence: ImportEvidence | null;
   asOf: string;
   evidenceUnavailable: boolean;
+  canSource: boolean;
 }) {
   const [configuration, setConfiguration] = useState<Configuration>({});
   const [checked, setChecked] = useState(false);
@@ -29,6 +30,9 @@ export function PrivatePartGraph({ record, evidence, asOf, evidenceUnavailable }
   const labelFor = (id: string) => evidence?.fields.find(field => field.id === id)?.label ?? id;
   const describe = (id: string, value: string) => labelFor(id) + " " + value;
   const synthetic = record.rights === "synthetic";
+  const sourcing = new URLSearchParams({ new: "1", record: record.id });
+  if (partId) sourcing.set("candidate", partId);
+  for (const [field, value] of Object.entries(configuration)) if (value) sourcing.set("observation-" + field, value);
   return <>
     <header><h1>PartGraph · Private part check</h1><p>{record.partNumber} · {record.model}</p></header>
     <div className="grid two">
@@ -94,5 +98,6 @@ export function PrivatePartGraph({ record, evidence, asOf, evidenceUnavailable }
         </form>}
       </Panel>
     </div>
+    {canSource && <div><Link className="button secondary" prefetch={false} href={"/account/sourcing?" + sourcing}>Create supplier request</Link></div>}
   </>;
 }

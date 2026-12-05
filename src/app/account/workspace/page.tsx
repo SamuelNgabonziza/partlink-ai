@@ -21,6 +21,7 @@ export default async function AccountWorkspacePage({ searchParams }: { searchPar
     ? identity.accountType + " workspace" : "Account workspace";
   const initialRepair = readDemoHandoff(await searchParams);
   return <AccountWorkspace key={user.id + JSON.stringify(initialRepair ?? null)} owner={user.id} account={user.email ?? identity.name} experience={identity.accountType}
+    canSource={record.roles.includes("technician")}
     initialRepair={initialRepair}
     workspaceLabel={workspaceLabel}
     accountMenu={<ProfileMenu identity={identity} />} />;

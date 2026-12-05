@@ -21,6 +21,7 @@ import { Brand } from "./brand";
 import { ModuleCards } from "./module-cards";
 import type { ModuleId } from "./module-cards";
 import { loadRepairStage, RepairStage } from "./repair-stage";
+import { sourcingDraftLink } from "../workflow/sourcing-link.ts";
 
 const quoteStage = loadRepairStage(() => import("./quote-panel").then(module => module.QuotePanel));
 const sourcingStage = loadRepairStage(() => import("./sourcing").then(module => module.Sourcing));
@@ -59,6 +60,7 @@ export function Workspace({ accountMenu }: { accountMenu?: ReactNode }) {
 
 type AccountControls = {
   owner: string;
+  canSource: boolean;
   banner: ReactNode; settings: ReactNode; canSave: boolean; label: string;
   experience: "Consumer" | "Technician" | "Supplier" | null;
   base: (id: string) => number;
@@ -324,6 +326,7 @@ export function RepairWorkspace({ data, error, update, account, accountMenu, ini
             onCalculate: result => setCalculation({ quote: draft.quote, quantity: draft.quantity, currency: draft.currency, result }),
           }} />}
           {account && draft.modelId && (visibleStep === 1 || visibleStep === 2) && <div className="repair-save-options">
+            {account.canSource && <Link className="button secondary" prefetch={false} href={sourcingDraftLink(draft)}>Create supplier request</Link>}
             {visibleStep === 1 && <section className="account-save" aria-label="Save this device">
               <div className="actions">
                 <button type="button" className="button secondary" disabled={!account.canSave || Boolean(deviceStatus)} onClick={() => {

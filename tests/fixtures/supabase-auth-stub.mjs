@@ -29,12 +29,16 @@ export async function startAuthStub() {
     for (const identity of ["a", "b"]) addUser("sync-" + browser + "-" + identity + "@example.invalid", "technician", "Synthetic Workspace " + identity.toUpperCase());
   }
   let pendingConfirmation;
-  addUser("technician@example.invalid", "technician", "Test Technician");
+  const technician = addUser("technician@example.invalid", "technician", "Test Technician");
   const supplier = addUser("supplier@example.invalid", "supplier", "Test Supplier");
+  const alternate = addUser("supplier-other@example.invalid", "supplier", "Synthetic Second Supplier");
+  addUser("outsider@example.invalid", "consumer", "Synthetic Observer");
   addUser("renew@example.invalid", "consumer", "Refresh Account");
   addUser("recover@example.invalid", "consumer", "Recovery Account");
-  const roles = new Map([[supplier.id, ["supplier"]]]);
-  let tradingName = "Synthetic Supply";
+  const roles = new Map([[supplier.id, ["supplier"]], [alternate.id, ["supplier"]], [technician.id, ["technician"]]]);
+  const supplierNames = new Map([[supplier.id, "Synthetic Supply"], [alternate.id, "Synthetic Second Supply"]]);
+  const sourcing = process.env.PARTLINK_SOURCING_DB_TEST === "1"
+    ? await (await import("./sourcing-db.mjs")).startSourcingDatabase([...users.values()].map(item => item.user), roles, supplierNames) : null;
 
   function session(user, short = false) {
     const sessionId = randomUUID();
@@ -61,6 +65,11 @@ export async function startAuthStub() {
       const active = sessions.get(token);
       const user = active && !active.revoked && !active.requiresRefresh ? active.user : undefined;
       const account = users.get(body.email);
+      const relation = url.pathname.startsWith("/rest/v1/") ? url.pathname.slice("/rest/v1/".length) : "";
+      if (sourcing?.accepts(relation)) {
+        const result = await sourcing.serve(relation, user, method, body, url.searchParams);
+        return json(result.status, result.body);
+      }
       switch (url.pathname) {
         case "/auth/v1/authorize": {
           const callback = url.searchParams.get("redirect_to");
@@ -140,10 +149,10 @@ export async function startAuthStub() {
             if (url.searchParams.get("user_id") !== "eq." + user.id || Object.keys(body).join() !== "trading_name") {
               return error(403, "42501");
             }
-            tradingName = body.trading_name;
+            supplierNames.set(user.id, body.trading_name);
             return json(200, { trading_name: tradingName });
           }
-          return json(200, [{ trading_name: tradingName }]);
+          return json(200, [{ trading_name: supplierNames.get(user.id) }]);
         case "/rest/v1/workspace_records": {
           if (!user || method !== "GET" || url.searchParams.get("owner_id") !== "eq." + user.id) return error(403, "42501");
           const rows = [...workspace.values()].filter(row => row.owner === user.id && row.payload !== null);
@@ -198,5 +207,6 @@ export async function startAuthStub() {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
   });
+  server.closeSourcingDatabase = sourcing?.close;
   return server;
 }

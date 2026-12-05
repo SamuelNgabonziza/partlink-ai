@@ -17,9 +17,10 @@ import { AppearancePicker } from "./appearance";
 import { Empty, Feedback, Panel, errorMessage } from "./ui";
 import "../app/sync.css";
 
-export function AccountWorkspace({ owner, account, experience, workspaceLabel, accountMenu, initialRepair }: {
+export function AccountWorkspace({ owner, account, experience, workspaceLabel, accountMenu, initialRepair, canSource }: {
   owner: string; account: string; experience: "Consumer" | "Technician" | "Supplier" | null; workspaceLabel: string; accountMenu: ReactNode;
   initialRepair?: RepairDraft | undefined;
+  canSource: boolean;
 }) {
   const [store] = useState(() => createSyncStore(owner));
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.serverSnapshot);
@@ -181,6 +182,7 @@ export function AccountWorkspace({ owner, account, experience, workspaceLabel, a
       }
       return true;
     }} account={{
+      canSource,
       owner, banner: heading, settings: controls, canSave: state.ready, label: workspaceLabel, experience,
       assessed: id => {
         const item = retained.get("repair/" + id);

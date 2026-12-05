@@ -138,6 +138,20 @@ test("authorized technicians and suppliers complete reverse sourcing against iso
     await expect(page.getByText("Manage invitations (1)")).toBeVisible();
     await second.goto(address);
     await expect(second.getByRole("heading", { name: "Arcfield A14" })).toHaveCount(0);
+
+    await page.goto("/assistant");
+    await page.getByLabel("Repair problem or part number").fill("Compare my supplier offers");
+    await page.getByRole("button", { name: "Get guidance" }).click();
+    await page.getByRole("button", { name: "Compare offers for Arcfield A14" }).click();
+    await expect(page.getByText("Synthetic Supply", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Calculate from accepted offer" }).click();
+    await expect(page.getByText("UGX 175,000", { exact: true })).toHaveCount(2);
+
+    await second.goto("/assistant");
+    await second.getByLabel("Repair problem or part number").fill("Compare supplier offers");
+    await second.getByRole("button", { name: "Get guidance" }).click();
+    await expect(second.getByText("Choose an authorized sourcing request to compare replies.")).toBeVisible();
+    await expect(second.getByRole("button", { name: "Compare offers for Arcfield A14" })).toHaveCount(0);
   } finally { await Promise.all(contexts.map(context => context.close())); }
 });
 

@@ -12,21 +12,27 @@ import type { ComponentRequest, SourcingCommand, SourcingHistoryEntry } from "..
 
 type SourcingClient = SupabaseClient<Database>;
 
-export async function readRequests(client: SourcingClient) {
-  const { data, error } = await client.from("sourcing_requests").select("*").eq("collaboration", true)
+export async function readRequests(client: SourcingClient, signal?: AbortSignal) {
+  let query = client.from("sourcing_requests").select("*").eq("collaboration", true)
     .order("updated_at", { ascending: false }).limit(60);
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
   if (error) throw new Error("Sourcing requests could not be loaded.");
   return data;
 }
 
-export async function readRequest(client: SourcingClient, id: string) {
-  const { data, error } = await client.from("sourcing_requests").select("*").eq("collaboration", true).eq("id", id).maybeSingle();
+export async function readRequest(client: SourcingClient, id: string, signal?: AbortSignal) {
+  let query = client.from("sourcing_requests").select("*").eq("collaboration", true).eq("id", id);
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query.maybeSingle();
   if (error) throw new Error("Unable to load this request.");
   return data;
 }
 
-export async function readReplies(client: SourcingClient, id: string) {
-  const { data, error } = await client.from("supplier_offers").select("*").eq("request_id", id);
+export async function readReplies(client: SourcingClient, id: string, signal?: AbortSignal) {
+  let query = client.from("supplier_offers").select("*").eq("request_id", id);
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
   if (error) throw new Error("Supplier offers could not be loaded.");
   return data.filter(offer => offer.offered_part);
 }
@@ -48,11 +54,11 @@ export async function readSourcingHistory(client: SourcingClient, owner: string)
   return sourcingHistoryEntries(offers.data, requests.data);
 }
 
-export async function readReviewedContext(origin: string, request: Pick<ComponentRequest, "training">) {
+export async function readReviewedContext(origin: string, request: Pick<ComponentRequest, "training">, signal?: AbortSignal) {
   if (request.training) return { catalogue: demoCatalogue, date: demoEvidenceDate };
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!key) return;
-  const release = await createCatalogueRepository(origin, key).getCurrent();
+  const release = await createCatalogueRepository(origin, key).getCurrent(signal);
   if (release.status === "ready") return { catalogue: release.catalogue, date: new Date().toISOString().slice(0, 10) };
 }
 

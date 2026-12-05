@@ -86,6 +86,15 @@ test("review an import and find it in PartVision without treating a listing as f
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
   if (browserName === "chromium") await page.screenshot({ path: "artifacts/catalogai/mobile-partgraph-conflict.png", fullPage: true });
 
+  const assistant = "/api/assistant";
+  const discovery = await page.request.post(assistant, { headers: apiHeaders, data: { message: "Find part WW-TP-15", task: "catalogue" } });
+  expect(discovery.status()).toBe(200);
+  const imported = (await discovery.json()).result.discovery.rows.find((row: { label: string }) => row.label === "WW-TP-15");
+  expect(imported).toMatchObject({ source: "private" });
+  const useImport = { message: "Check the fit", task: "compatibility", privatePartId: imported.privatePartId };
+  const unproven = await page.request.post(assistant, { headers: apiHeaders, data: useImport });
+  expect((await unproven.json()).result.compatibility.verdict).toBe("insufficient-information");
+
   const guest = await browser.newContext({ baseURL: base });
   try {
     const other = await guest.newPage();
@@ -93,6 +102,8 @@ test("review an import and find it in PartVision without treating a listing as f
     expect((await other.request.get(endpoint, { headers: apiHeaders })).status()).toBe(401);
     await other.goto("/account/catalogue");
     await expect(other.getByText("There are no reviewed records to display.")).toBeVisible();
+    const denied = await other.request.post(assistant, { headers: apiHeaders, data: useImport });
+    expect(denied.status()).toBe(401);
     await other.goto(privateHref);
     await expect(other.getByText("WW-TP-15", { exact: false })).toHaveCount(0);
     await other.goto(evidenceBackedPrivateHref);

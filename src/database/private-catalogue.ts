@@ -20,12 +20,19 @@ function part(row: Omit<Row, "owner_id" | "created_at" | "original_row">): Priva
   };
 }
 
-export async function listPrivateParts(client: Client, owner: string, after: string | null) {
+export async function listPrivateParts(client: Client, owner: string, after: string | null, signal?: AbortSignal) {
   let query = client.from("catalogue_imports").select(summary).eq("owner_id", owner).order("id").limit(101);
   if (after) query = query.gt("id", after);
+  if (signal) query = query.abortSignal(signal);
   const { data, error } = await query;
   if (error) throw error;
   return { items: data.slice(0, 100).map(part), next: data.length > 100 ? data[99]!.id : null };
+}
+
+export async function getPrivatePartSummary(client: Client, owner: string, id: string, signal: AbortSignal) {
+  const { data, error } = await client.from("catalogue_imports").select(summary).eq("owner_id", owner).eq("id", id).abortSignal(signal).maybeSingle();
+  if (error) throw error;
+  return data ? part(data) : null;
 }
 
 export async function getPrivatePart(client: Client, owner: string, id: string) {

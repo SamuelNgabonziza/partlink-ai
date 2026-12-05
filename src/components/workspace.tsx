@@ -376,6 +376,7 @@ function Dashboard({ account, experience, data, onStart, onOpen, onModule, headi
           "Start with your device model, a part number or a description of the problem."}</p>
       </div>
       <DashboardSearch onStart={onStart} />
+      <div><Link className="button secondary" href="/assistant" prefetch={false}>Open repair assistant <ArrowRight size={16} aria-hidden /></Link></div>
       <div className="examples"><span>Try an example</span>{["Arcfield A14", "AX-T14-201", "Arcfield A14 touchpad stopped clicking"].map(value =>
         <button className="example" type="button" key={value} onClick={() => onStart(undefined, value)}>
           <Search size={14} aria-hidden />{value}</button>)}</div>

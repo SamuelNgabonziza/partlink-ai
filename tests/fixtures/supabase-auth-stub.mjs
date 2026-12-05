@@ -150,7 +150,7 @@ export async function startAuthStub() {
               return error(403, "42501");
             }
             supplierNames.set(user.id, body.trading_name);
-            return json(200, { trading_name: tradingName });
+            return json(200, { trading_name: supplierNames.get(user.id) });
           }
           return json(200, [{ trading_name: supplierNames.get(user.id) }]);
         case "/rest/v1/workspace_records": {

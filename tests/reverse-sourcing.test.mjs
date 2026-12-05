@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { demoCatalogue } from "../data/catalogue/demo.v1.ts";
 import { calculateQuote } from "../src/workflow/quotation.ts";
-import { quoteFromReply, rankSourcingOffers, readSourcingCommand, specLines, suggestSupplierParts } from "../src/workflow/reverse-sourcing.ts";
+import { offerFieldsFor, quoteFromReply, rankSourcingOffers, readSourcingCommand, specLines, suggestSupplierParts } from "../src/workflow/reverse-sourcing.ts";
 
 const context = { catalogue: demoCatalogue, date: "2026-12-05" };
 const now = Date.parse("2026-12-05T12:00:00Z");
@@ -54,4 +54,17 @@ test("commands require explicit confirmation and reject ambiguous specification 
   assert.equal(readSourcingCommand(form).action, "cancel");
   assert.deepEqual(specLines("connector=wide\nhardware revision=B"), { connector: "wide", "hardware-revision": "B" });
   assert.throws(() => specLines("connector=wide\nconnector=narrow"), /distinct/);
+});
+
+test("only requested technical values can appear in the supplier’s sharing choices", () => {
+  const fields = offerFieldsFor({ ...request, specifications: { connector: "wide", "private-only": "not for sharing" } },
+    { attributes: { connector: "wide", layout: "us", "private-only": "internal value" } });
+  assert.deepEqual(fields, [{ field: "connector", value: "wide" }]);
+  const form = new FormData();
+  for (const [key, value] of Object.entries({ action: "submit", requestId: "90000000-0000-4000-8000-000000000101",
+    confirmed: "yes", catalogueId: "90000000-0000-4000-8000-000000000121", quantity: "1", unitCost: "15", transport: "0",
+    validDays: "7", availability: "unknown", condition: "used" })) form.set(key, value);
+  assert.deepEqual(readSourcingCommand(form, "UGX").sharedFields, []);
+  form.set("sharedField", "private-only");
+  assert.throws(() => readSourcingCommand(form, "UGX"), /specifications/);
 });

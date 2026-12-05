@@ -12,15 +12,17 @@ import { readPayload, recordRef, repairPayload } from "../sync/contracts";
 import type { Kind, StoredJobPayload, SyncPayload } from "../sync/contracts";
 import { verdictLabels } from "../workflow/repair";
 import type { RepairDraft } from "../workflow/repair-draft";
+import type { SourcingHistoryEntry } from "../workflow/reverse-sourcing";
 import { RepairWorkspace } from "./workspace";
 import { AppearancePicker } from "./appearance";
 import { Empty, Feedback, Panel, errorMessage } from "./ui";
 import "../app/sync.css";
 
-export function AccountWorkspace({ owner, account, experience, workspaceLabel, accountMenu, initialRepair, canSource }: {
+export function AccountWorkspace({ owner, account, experience, workspaceLabel, accountMenu, initialRepair, canSource, sourcingHistory }: {
   owner: string; account: string; experience: "Consumer" | "Technician" | "Supplier" | null; workspaceLabel: string; accountMenu: ReactNode;
   initialRepair?: RepairDraft | undefined;
   canSource: boolean;
+  sourcingHistory: SourcingHistoryEntry[] | null;
 }) {
   const [store] = useState(() => createSyncStore(owner));
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.serverSnapshot);
@@ -227,6 +229,14 @@ export function AccountWorkspace({ owner, account, experience, workspaceLabel, a
               onClick={event => prepareDelete("device", id, describeModel(id), event.currentTarget)}>Delete cloud device</button>}</li>)}</ul>
             : <Empty>{historyMessage || "No devices saved to this account yet."}</Empty>}
         </Panel>
+        {canSource && <Panel title="Accepted sourcing estimates" description="Reopen the selected parts and supplier costs from your requests.">
+          {sourcingHistory?.length ? <ul className="item-list">{sourcingHistory.map(entry => <li key={entry.requestId}>
+            <span><strong>{entry.model}</strong><small>{entry.partNumber} · {formatMoney(entry.sourcingMinor, entry.currency)} sourcing cost</small>
+              {entry.training && <small>Synthetic demonstration</small>}</span>
+            <Link className="button secondary" prefetch={false}
+              href={"/account/sourcing?request=" + encodeURIComponent(entry.requestId) + "&quote=1"}>Open accepted terms</Link>
+          </li>)}</ul> : <Empty>{sourcingHistory ? "No accepted offers in your sourcing history yet." : "Sourcing history is temporarily unavailable."}</Empty>}
+        </Panel>}
       </div>,
     }} />
     <dialog className="system-dialog" ref={deletionDialog} onClose={() => {

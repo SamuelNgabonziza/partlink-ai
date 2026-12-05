@@ -1,4 +1,4 @@
-param([switch]$CheckFiles, [string]$ApplyApproved)
+param([switch]$CheckFiles, [string]$ApplyApproved, [switch]$ReverseSourcing)
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -10,6 +10,16 @@ $approved = [ordered]@{
     '20261128191446_partlink_sourcing.sql' = '403db81d07299f2d9286af91d5f45d17697edc3dce3d867d3c0dd4a49b0c5e14'
     '20261129144446_partlink_workspace_sync.sql' = '4ee85a36c9b8d82a7edd775069560e707cf5a547231d44eb87eff51df245a4a4'
     '20261205090000_catalogai_private_imports.sql' = '09a951417fa6b16c0af719af648f9815469d4830868f99bb34c05ed435a61fd5'
+}
+
+if ($ReverseSourcing) {
+    if ($ApplyApproved) { throw 'The reverse sourcing checkpoint supports a dry run only.' }
+    $migration = '20261205103000_partlink_reverse_sourcing.sql'
+    $approved.Add($migration, 'bcb2041ce588448226651069ddf02895c2fe514d46c924e2068dcd46ee49d8d9')
+    $exactFile = Join-Path $root "supabase/migrations/$migration"
+    if ((Get-FileHash -LiteralPath $exactFile -Algorithm SHA256).Hash -ne $approved[$migration]) {
+        throw 'The reverse sourcing migration differs from the exact reviewed bytes.'
+    }
 }
 
 function Test-ReviewedFiles {
@@ -119,7 +129,7 @@ try {
     Test-ReviewedFiles
     $preview = Invoke-SessionCli 'db push --skip-vault --dry-run'
     if ($preview.dryRun -ne $true -or $preview.upToDate -ne $false -or ($preview.migrations -join ',') -cne $migration -or
-        $preview.seeds.Count -ne 0 -or $preview.roles.Count -ne 0) { throw 'Dry run did not list exactly the reviewed CatalogAI migration with no seed or role changes.' }
+        $preview.seeds.Count -ne 0 -or $preview.roles.Count -ne 0) { throw 'Dry run did not list exactly the reviewed migration with no seed or role changes.' }
     Write-Output "Dry run passed. The sole pending file is $migration; no seeds or roles are pending."
     if ($ApplyApproved) {
         Test-ReviewedFiles

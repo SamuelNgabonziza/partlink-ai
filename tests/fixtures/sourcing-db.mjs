@@ -56,10 +56,20 @@ export async function startSourcingDatabase(users, roles, suppliers) {
         if (method !== "GET" || path.startsWith("rpc/")) return { status: 405, body: { code: "42501", message: "Method unavailable" } };
         const exact = (field) => query.get(field)?.startsWith("eq.") ? query.get(field).slice(3) : null;
         let rows;
-        if (path === "sourcing_requests") rows = await tx`select * from public.sourcing_requests
-          where collaboration and (${exact("id")}::uuid is null or id = ${exact("id")}::uuid) order by updated_at desc limit 60`;
+        if (path === "sourcing_requests") {
+          const ids = query.get("id")?.match(/^in\.\(([a-f0-9,-]+)\)$/i)?.[1]?.split(",") ?? null;
+          rows = await tx`select * from public.sourcing_requests where collaboration
+            and (${exact("id")}::uuid is null or id = ${exact("id")}::uuid)
+            and (${ids === null} or id = any(${ids ?? []}::uuid[]))
+            and (${exact("owner_id")}::uuid is null or owner_id = ${exact("owner_id")}::uuid)
+            and (${exact("status")}::text is null or status = ${exact("status")}::text) order by updated_at desc limit 60`;
+        }
         if (path === "sourcing_participants") rows = await tx`select supplier_id from public.sourcing_participants where request_id = ${exact("request_id")}::uuid`;
-        if (path === "supplier_offers") rows = await tx`select *, updated_at::text as wire_version from public.supplier_offers where request_id = ${exact("request_id")}::uuid`;
+        if (path === "supplier_offers") rows = await tx`select *, updated_at::text as wire_version from public.supplier_offers
+          where (${exact("request_id")}::uuid is null or request_id = ${exact("request_id")}::uuid)
+            and (${exact("owner_id")}::uuid is null or owner_id = ${exact("owner_id")}::uuid)
+            and (${exact("response")}::text is null or response = ${exact("response")}::text)
+          order by updated_at desc limit 60`;
         if (path === "catalogue_imports") {
           const after = query.get("id")?.startsWith("gt.") ? query.get("id").slice(3) : null;
           rows = await tx`select * from public.catalogue_imports where owner_id = ${exact("owner_id")}::uuid

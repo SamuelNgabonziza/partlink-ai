@@ -11,12 +11,22 @@ import { newRepair } from "./repair-draft.ts";
 
 export type ComponentRequest = Database["public"]["Tables"]["sourcing_requests"]["Row"];
 export type SupplierReply = Database["public"]["Tables"]["supplier_offers"]["Row"];
+export const shareableOfferFields = ["hardware-revision", "connector", "width-mm", "height-mm", "layout", "backlight", "voltage", "current", "power"] as const;
+export type SourcingHistoryEntry = {
+  requestId: string; model: string; partNumber: string; currency: Currency; sourcingMinor: number; training: boolean;
+};
 type PartIdentity = { manufacturer: string; partNumber: string };
 type ReviewedContext = { catalogue: Catalogue; date: string };
 
 export function shareableSpecifications(value: unknown): Record<string, string> {
   if (!value || Array.isArray(value) || typeof value !== "object") return {};
   return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+}
+
+export function offerFieldsFor(request: ComponentRequest, part: PrivatePartSummary) {
+  const required = shareableSpecifications(request.specifications);
+  return shareableOfferFields.flatMap(field => Object.hasOwn(required, field) && Object.hasOwn(part.attributes, field)
+    ? [{ field, value: part.attributes[field]! }] : []);
 }
 
 export function assessSourcingPart(request: ComponentRequest, part: PartIdentity, reviewed?: ReviewedContext) {
@@ -146,7 +156,7 @@ export type SourcingCommand = { requestId: string; confirmed: true } & (
     location: string; quantity: number; specifications: Record<string, string>; budgetMinor: number | null; currency: Currency; training: boolean } |
   { action: "invite" | "revoke"; supplierId: string } |
   { action: "submit"; catalogueId: string; quantity: number; availability: string; condition: string; unitMinor: number;
-    transportMinor: number; deliveryDays: number | null; validDays: number; evidenceNote: string; version: string | null } |
+    transportMinor: number; deliveryDays: number | null; validDays: number; evidenceNote: string; version: string | null; sharedFields: string[] } |
   { action: "withdraw-offer"; version: string } |
   { action: "accept" | "reject"; offerId: string; version: string } |
   { action: "cancel" }
@@ -186,11 +196,14 @@ export function readSourcingCommand(form: FormData, currency?: string): Sourcing
     const validDays = parseQuantity(text("validDays", 2));
     const availability = text("availability", 20);
     const condition = text("condition", 20);
+    const selected = form.getAll("sharedField");
+    const sharedFields = shareableOfferFields.filter(field => selected.includes(field));
+    if (sharedFields.length !== selected.length) throw new Error("Select only the specifications you want to share.");
     if ((deliveryDays !== null && (!/^\d+$/.test(days) || deliveryDays > 365)) || validDays > 30 ||
         !Object.hasOwn(availabilityOrder, availability) || !Object.hasOwn(conditionOrder, condition)) throw new Error("Check stock, condition and delivery details.");
     return { ...base, action, catalogueId: id("catalogueId"), quantity: parseQuantity(text("quantity", 3)), availability, condition,
       unitMinor: amountWithinLimit(text("unitCost", 18), currency), transportMinor: amountWithinLimit(text("transport", 18), currency),
-      deliveryDays, validDays, evidenceNote: text("evidenceNote", 400, false), version: text("version", 40, false) || null };
+      deliveryDays, validDays, evidenceNote: text("evidenceNote", 400, false), version: text("version", 40, false) || null, sharedFields };
   }
   throw new Error("This sourcing action is unavailable.");
 }

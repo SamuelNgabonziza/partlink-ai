@@ -2,9 +2,9 @@
 
 An operator-granted `technician` role can create private component requests from PartVision and PartGraph or enter the details directly in PartRadar. Onboarding preferences do not grant sourcing roles. The technician reviews the request, saves it as a private draft and enters a code from an authorized supplier. Confirming the invitation opens the request and makes it available in that supplier’s signed-in inbox. The code is available to suppliers with an operator-granted `supplier` role and an existing supplier profile. Requests are delivered inside the app.
 
-The supplier uses their own reviewed CatalogAI records. PartRadar suggests relevant items and keeps documented exclusions out of the suggested list. The supplier explicitly confirms which part and terms to share. Only the selected identity, values for requested specification fields, business name, typed evidence note, and commercial terms cross the invitation boundary. Imported source rows, source references and unselected catalogue records stay private. The original private-use record never becomes a public catalogue entry. Use only records whose shared fields you have permission to disclose.
+The supplier uses their own reviewed CatalogAI records. PartRadar suggests relevant items and keeps documented exclusions out of the suggested list. The supplier sees the values of eligible requested specifications for the selected record and can choose individual values to share. Eligible fields are restricted to an allowlist of technical specifications. The selected identity, chosen values, business name, typed evidence note, and commercial terms cross the invitation boundary after confirmation. Imported source rows, source references and unselected catalogue records stay private. The original private-use record never becomes a public catalogue entry. Use only records whose shared fields you have permission to disclose.
 
-A technician can decline an offer, revoke an invitation, withdraw an open request or select an eligible reply. Suppliers can revise or withdraw a pending offer while its request is open. Selecting one reply closes the request and preserves its outcome. The accepted terms can prefill a RepairIQ estimate. Compatibility is checked again before the estimate opens. Provisional estimates identify unresolved fit. The accepted offer retains the source terms; this estimate form does not create a History repair record for a real component outside the demonstration workflow.
+A technician can decline an offer, revoke an invitation, withdraw an open request or select an eligible reply. Suppliers can revise or withdraw a pending offer while its request is open. Selecting one reply closes the request and preserves its outcome. Accepted costs appear under **Accepted sourcing estimates** in the technician’s account History. Opening an entry loads the agreed quantity, unit price, and transport cost into RepairIQ while the offer is current and passes compatibility checks. Expired entries retain the historical terms. Labour, extras, and customer charge edits in this estimate calculator are session-only. Persisting those edits later would need a reviewed owner-only estimate snapshot with a versioned sync contract.
 
 ## Evidence and security
 
@@ -16,7 +16,16 @@ Reads and state-changing commands live in separate service functions. The mutati
 
 ## Database approval
 
-`20261205103000_partlink_reverse_sourcing.sql` is a new migration requiring separate hosted approval. Its reviewed SHA-256 is `2ca6001469e0bdb12f1160f8da65ed79e10594524ec3c09654063c9548cef0b4`. CatalogAI’s already applied migration stays in history. This phase is developed and verified locally. A hosted pilot also needs explicitly authorized supplier and technician accounts and documented permission for the fields they share.
+The 5 December 2026 hosted checkpoint stopped during security review of `20261205103000_partlink_reverse_sourcing.sql`. The original SQL selected private catalogue attributes based on technician-supplied keys. The correction requires the supplier to opt in to each eligible value and rejects non-technical fields in PostgreSQL. It also checks authorization before acquiring a request lock and normalizes identity matching in the database exclusion check. The five earlier migrations remain present in the hosted dashboard. Phase 9C has no hosted migration record. The checkpoint created no hosted fixtures or credentials. [Supabase migration history](https://supabase.com/dashboard/project/zfbetdpwvkszwslmcrgp/database/migrations)
+
+The corrected migration requires new hosted approval. Its reviewed SHA-256 is `bcb2041ce588448226651069ddf02895c2fe514d46c924e2068dcd46ee49d8d9`. The exact-byte and prior migration checks passed offline. The prepared read-only Session Pooler workflow takes a masked password and confirms the five prior versions and sole pending file after approval to resume the checkpoint.
+
+```powershell
+powershell -NoProfile -File scripts/dry-run-catalogai-migration.ps1 -ReverseSourcing -CheckFiles
+powershell -NoProfile -File scripts/dry-run-catalogai-migration.ps1 -ReverseSourcing
+```
+
+`manage_sourcing(jsonb)` uses `SECURITY DEFINER` with an empty search path and an authenticated execution grant. It checks permanent account identity, the applicable role, and ownership or current invitation. An operation on an authorized request acquires the common request lock before processing the offer state and revision. Internal helper execution is revoked for application roles. Local PostgreSQL assertions checked these grants, RLS-backed isolation, the supplier’s default-empty field selection, and rejection of private field sharing. A hosted trial still requires the revised migration and controlled accounts. Phase 9D remains gated on completing it.
 
 ## Local evaluation
 

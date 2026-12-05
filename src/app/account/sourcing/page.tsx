@@ -8,6 +8,7 @@ import { readInvitations, readReplies, readRequest, readRequests, readReviewedCo
 import { Panel } from "../../../components/ui";
 import { SourcingForm } from "../../../components/sourcing-form";
 import { SourcingEstimate } from "../../../components/sourcing-estimate";
+import { SourcingPartChoice } from "../../../components/sourcing-part-choice";
 import { uuid } from "../../../sync/contracts";
 import { catalogue } from "../../../workflow/demo-catalogue";
 import { evidenceForImport } from "../../../catalogue/import-evidence";
@@ -16,7 +17,7 @@ import type { PrivatePartSummary } from "../../../catalogue/import-contract";
 import { formatMoney, isCurrency } from "../../../workflow/quotation";
 import { verdictLabels } from "../../../workflow/repair";
 import {
-  assessSourcingPart, currencyAmount, quoteFromReply, rankSourcingOffers, shareableSpecifications, suggestSupplierParts,
+  assessSourcingPart, currencyAmount, offerFieldsFor, quoteFromReply, rankSourcingOffers, shareableSpecifications, suggestSupplierParts,
 } from "../../../workflow/reverse-sourcing";
 import type { ComponentRequest, SupplierReply } from "../../../workflow/reverse-sourcing";
 import "./sourcing.css";
@@ -256,12 +257,11 @@ function SupplierResponse({ request, actor, existing, suggestions, query }: { re
       </form>
       {suggestions.length === 0 ? <p>No matching records. Try a part number or <Link href="/account/catalogue" prefetch={false}>review a catalogue import</Link>.</p> :
         <SourcingForm actor={actor} requestId={request.id} operation="submit" primary submit={existing ? "Update offer" : "Send offer"}
-          confirmation="I have permission to share the selected identity, relevant specification values, and terms with this technician.">
+          confirmation="I have permission to share the selected identity, checked specifications, and terms with this technician.">
           <input type="hidden" name="version" value={existing?.updated_at ?? ""} />
-          <label>Catalogue part<select name="catalogueId" required defaultValue={suggestions.find(row => row.part.partNumber === existing?.offered_part)?.part.id ?? ""}>
-            <option value="">Select a reviewed part</option>
-            {suggestions.map(({ part, fit }) => <option key={part.id} value={part.id}>{part.partNumber} · {fit ? verdictLabels[fit.decision.verdict] : "Verify fit"}</option>)}
-          </select></label>
+          <SourcingPartChoice key={existing?.updated_at ?? "new"} initial={suggestions.find(row => row.part.partNumber === existing?.offered_part)?.part.id ?? ""}
+            choices={suggestions.map(({ part, fit }) => ({ id: part.id, fields: offerFieldsFor(request, part),
+              label: part.partNumber + " · " + (fit ? verdictLabels[fit.decision.verdict] : "Verify fit") }))} />
           <details className="disclosure"><summary>Why these parts were suggested</summary>
             <ul className="item-list">{suggestions.map(({ part, fit, checks }) => <li key={part.id}><span><strong>{part.partNumber}</strong>
               <small>{fit ? verdictLabels[fit.decision.verdict] : "No independent fit evidence"} · {checks.confirmed} required specifications addressed</small></span></li>)}</ul>

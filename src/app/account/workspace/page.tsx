@@ -6,6 +6,7 @@ import { workspaceIdentity } from "../../../auth/workspace-identity";
 import { AccountWorkspace } from "../../../components/account-workspace";
 import { ProfileMenu } from "../../../components/profile-menu";
 import { readDemoHandoff } from "../../../workflow/demo-handoff";
+import { readSourcingHistory } from "../../../database/reverse-sourcing";
 
 export const metadata: Metadata = { title: "Account workspace | PartLink AI" };
 
@@ -20,8 +21,10 @@ export default async function AccountWorkspacePage({ searchParams }: { searchPar
   const workspaceLabel = identity.accountType && (identity.accountType !== "Supplier" || record.roles.includes("supplier"))
     ? identity.accountType + " workspace" : "Account workspace";
   const initialRepair = readDemoHandoff(await searchParams);
+  const canSource = record.roles.includes("technician");
+  const sourcingHistory = canSource ? await readSourcingHistory(auth.client, user.id).catch(() => null) : null;
   return <AccountWorkspace key={user.id + JSON.stringify(initialRepair ?? null)} owner={user.id} account={user.email ?? identity.name} experience={identity.accountType}
-    canSource={record.roles.includes("technician")}
+    canSource={canSource} sourcingHistory={sourcingHistory}
     initialRepair={initialRepair}
     workspaceLabel={workspaceLabel}
     accountMenu={<ProfileMenu identity={identity} />} />;

@@ -72,6 +72,12 @@ create trigger guard_collaboration_offer before insert or update or delete on pu
 
 -- Defense in depth for direct RPC callers. This evaluates only applicable reviewed exclusions.
 -- The application engine still owns fit verdicts, explanations and candidate ranking.
+create function partlink_internal.sourcing_identity(raw_value text) returns text
+language sql immutable strict set search_path = ''
+return lower(btrim(regexp_replace(normalize(raw_value, NFKC),
+  U&'[\0009-\000D\0020\00A0\1680\2000-\200A\2028\2029\202F\205F\3000\FEFF]+', ' ', 'g')));
+revoke all on function partlink_internal.sourcing_identity(text) from public, anon, authenticated, service_role;
+
 create function partlink_internal.sourcing_has_exclusion(q public.sourcing_requests, o public.supplier_offers)
 returns boolean language sql stable set search_path = '' as $$
   with training_rules(model_names, manufacturer, part, component, excludes_on_match, needed) as (values
@@ -95,18 +101,20 @@ returns boolean language sql stable set search_path = '' as $$
     join lateral jsonb_array_elements(release.snapshot->'parts') p on p->>'id' = a->>'partId' and p->>'manufacturerId' = maker->>'id'
     join lateral jsonb_array_elements(release.snapshot->'components') k on k->>'id' = p->>'componentId'
     where not q.training and release.retired_at is null and k->>'category' = q.component
-      and lower(btrim(maker->>'name')) = lower(btrim(o.offered_manufacturer))
-      and lower(btrim(p->>'partNumber')) = lower(btrim(o.offered_part))
-      and (lower(btrim(m->>'name')) = lower(btrim(q.device_model)) or exists (
-        select 1 from jsonb_array_elements_text(m->'aliases') alias where lower(btrim(alias)) = lower(btrim(q.device_model))))
+      and partlink_internal.sourcing_identity(maker->>'name') = partlink_internal.sourcing_identity(o.offered_manufacturer)
+      and partlink_internal.sourcing_identity(p->>'partNumber') = partlink_internal.sourcing_identity(o.offered_part)
+      and (partlink_internal.sourcing_identity(m->>'name') = partlink_internal.sourcing_identity(q.device_model) or exists (
+        select 1 from jsonb_array_elements_text(m->'aliases') alias
+        where partlink_internal.sourcing_identity(alias) = partlink_internal.sourcing_identity(q.device_model)))
       and a->'verification'->>'status' = 'verified'
       and (a->'verification'->>'verifiedOn')::date <= (statement_timestamp() at time zone 'UTC')::date
       and coalesce((a->'verification'->>'reviewBy')::date, 'infinity'::date) >= (statement_timestamp() at time zone 'UTC')::date
       and (a->>'effect' = 'mismatch' or a->>'outsideScope' = 'mismatch')
   ), exclusions as (
     select r.excludes_on_match, r.needed from training_rules r where q.training and r.component = q.component
-      and lower(btrim(q.device_model)) = any(r.model_names) and lower(btrim(o.offered_manufacturer)) = r.manufacturer
-      and lower(btrim(o.offered_part)) = r.part
+      and partlink_internal.sourcing_identity(q.device_model) = any(r.model_names)
+      and partlink_internal.sourcing_identity(o.offered_manufacturer) = r.manufacturer
+      and partlink_internal.sourcing_identity(o.offered_part) = r.part
     union all select * from published_rules
   )
   select exists (select 1 from exclusions r where
@@ -131,6 +139,7 @@ declare
   item public.catalogue_imports%rowtype;
   supplier_name text;
   expires timestamptz;
+  shared_fields jsonb := coalesce(command->'sharedFields', '[]'::jsonb);
 begin
   if actor is null or (auth.jwt()->>'is_anonymous') = 'true' then raise insufficient_privilege; end if;
   if jsonb_typeof(command) is distinct from 'object' or octet_length(command::text) > 8000
@@ -151,7 +160,13 @@ begin
     return request_key;
   end if;
 
-  select * into q from public.sourcing_requests r where r.id = request_key and r.collaboration for update;
+  select * into q from public.sourcing_requests r where r.id = request_key and r.collaboration and (
+    (action in ('submit','withdraw-offer') and exists (select 1 from public.sourcing_participants p
+      join public.account_roles role on role.user_id = p.supplier_id and role.role = 'supplier'
+      where p.request_id = r.id and p.supplier_id = actor))
+    or (action in ('invite','revoke','cancel','accept','reject') and r.owner_id = actor and exists (
+      select 1 from public.account_roles role where role.user_id = actor and role.role = 'technician'))
+  ) for update;
   if not found then raise insufficient_privilege; end if;
 
   if action in ('submit','withdraw-offer') then
@@ -173,6 +188,12 @@ begin
       item.category = q.component or item.category like q.component || ' %') then
       raise check_violation using message = 'Choose an authorized catalogue record for this request';
     end if;
+    if jsonb_typeof(shared_fields) is distinct from 'array' then raise check_violation; end if;
+    if jsonb_array_length(shared_fields) > 9 or exists (select 1 from jsonb_array_elements_text(shared_fields) field
+      where field is null or field not in ('hardware-revision','connector','width-mm','height-mm','layout','backlight','voltage','current','power')
+        or not (q.specifications ? field and item.attributes ? field)) then
+      raise check_violation using message = 'Select only permitted specifications from the chosen part';
+    end if;
     if (command->>'validDays') is null or not (command->>'validDays')::integer between 1 and 30 then raise check_violation; end if;
     expires := statement_timestamp() + make_interval(days => (command->>'validDays')::integer);
     select s.trading_name into supplier_name from public.supplier_profiles s where s.user_id = actor;
@@ -182,7 +203,7 @@ begin
     values (q.owner_id, q.id, actor, 'authenticated-supplier', item.part_number, item.manufacturer, supplier_name,
       command->>'availability', command->>'condition', (command->>'unitMinor')::bigint, q.quote_currency, (command->>'quantity')::integer,
       (command->>'transportMinor')::bigint, (command->>'deliveryDays')::integer, expires, nullif(command->>'evidenceNote',''),
-      (select coalesce(jsonb_object_agg(a.key, a.value), '{}'::jsonb) from jsonb_each(item.attributes) a where q.specifications ? a.key))
+      (select coalesce(jsonb_object_agg(a.key, a.value), '{}'::jsonb) from jsonb_each(item.attributes) a where shared_fields ? a.key))
     on conflict (request_id, supplier_id) where offered_part is not null do update set
       offered_part = excluded.offered_part, offered_manufacturer = excluded.offered_manufacturer, supplier_label = excluded.supplier_label,
       availability = excluded.availability, condition = excluded.condition, unit_price_minor = excluded.unit_price_minor,

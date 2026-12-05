@@ -38,6 +38,7 @@ async function sendOffer(page: Page, cost: string, updated = false) {
   await page.getByRole("combobox", { name: "Condition", exact: true }).selectOption("new");
   await page.getByLabel("Estimated delivery days").fill("2");
   await page.getByLabel("Supporting evidence (optional)").fill("Synthetic part number and connector checked on label.");
+  await page.getByLabel("Share connector · wide").check();
   await page.getByLabel(/I have permission to share/).check();
   await page.getByRole("button", { name: updated ? "Update offer" : "Send offer", exact: true }).click();
   await expect(page.getByText("Submitted", { exact: false })).toBeVisible();
@@ -122,6 +123,11 @@ test("authorized technicians and suppliers complete reverse sourcing against iso
     await page.getByLabel("Customer labour charge").fill("0");
     await page.getByRole("button", { name: "Calculate quotation" }).click();
     await expect(page.getByText(/175,000/, { exact: false }).last()).toBeVisible();
+    await page.goto("/account/workspace#history");
+    const history = page.getByRole("region", { name: "Accepted sourcing estimates" });
+    await expect(history.getByText(/AX-T14-201.*175,000 sourcing cost/)).toBeVisible();
+    await history.getByRole("link", { name: "Open accepted terms" }).click();
+    await expect(page.getByLabel("Component cost per unit")).toHaveValue("85000");
     await supplier.goto(address);
     await expect(supplier.getByText(/Selected by technician/)).toBeVisible();
 
@@ -133,4 +139,62 @@ test("authorized technicians and suppliers complete reverse sourcing against iso
     await second.goto(address);
     await expect(second.getByRole("heading", { name: "Arcfield A14" })).toHaveCount(0);
   } finally { await Promise.all(contexts.map(context => context.close())); }
+});
+
+test("real-component path reopens the accepted supplier costs in the technician’s History", async ({ page, browser }) => {
+  test.skip(process.env.PARTLINK_SOURCING_DB_TEST !== "1", "Requires the isolated PostgreSQL sourcing fixture");
+  test.setTimeout(90_000);
+  const context = await browser.newContext({ baseURL: "http://127.0.0.1:3100" });
+  try {
+    const supplier = await context.newPage();
+    await signIn(supplier, "supplier-other");
+    const code = await invitationCode(supplier);
+    await supplier.goto("/account/catalogue");
+    await expect(supplier.getByText(/There are no reviewed records to display\.|AX-T14-201/).first()).toBeVisible();
+    await supplier.getByRole("textbox", { name: "Component list", exact: true }).fill(
+      "Manufacturer,Device model,Part number,Category\nFixtureworks,Bench Q24,Q24-COVER,keyboard");
+    await supplier.getByRole("button", { name: "Preview extraction" }).click();
+    await supplier.getByRole("checkbox", { name: "Confirm reviewed row 2" }).check();
+    await supplier.getByLabel("Source name or document reference").fill("Synthetic fixture for the real-component UI path");
+    await supplier.getByLabel("Data use permission").selectOption("original");
+    await supplier.getByLabel("I have permission to store and use these records privately.").check();
+    await supplier.getByRole("button", { name: "Save 1 reviewed records" }).click();
+    await expect(supplier.getByText("1 reviewed records saved to your private catalogue.")).toBeVisible();
+
+    await signIn(page, "technician");
+    await page.goto("/account/sourcing?new=1");
+    await page.getByLabel("Manufacturer", { exact: true }).fill("Fixtureworks");
+    await page.getByLabel("Device model", { exact: true }).fill("Bench Q24");
+    await page.getByLabel("Part number (optional)").fill("Q24-COVER");
+    await page.getByLabel("What should the supplier provide?").fill("Synthetic fixture exercising the non-training request path.");
+    await page.getByLabel("I confirm the requested component and the details I entered.").check();
+    await page.getByRole("button", { name: "Save private request" }).click();
+    await expect(page.getByText("Private draft", { exact: true })).toBeVisible();
+    const address = page.url();
+    await page.getByLabel("Supplier invitation code").fill(code);
+    await page.getByLabel(/Share this request, including/).check();
+    await page.getByRole("button", { name: "Share with supplier" }).click();
+    await expect(page.getByText("Open for offers", { exact: true })).toBeVisible();
+    await supplier.goto(address);
+    await supplier.getByRole("combobox", { name: "Catalogue part" }).selectOption({ label: "Q24-COVER · Verify fit" });
+    await supplier.getByLabel("Price per part (UGX)").fill("72000");
+    await supplier.getByLabel("Delivery cost (UGX)").fill("2500");
+    await supplier.getByLabel(/I have permission to share/).check();
+    await supplier.getByRole("button", { name: "Send offer", exact: true }).click();
+    await expect(supplier.getByText("Submitted", { exact: false })).toBeVisible();
+    await page.reload();
+    await page.getByLabel("Select these terms and close the request.").check();
+    await page.getByRole("button", { name: "Accept offer", exact: true }).click();
+    await expect(page.getByText("Offer selected", { exact: true })).toBeVisible();
+
+    await page.goto("/account/workspace#history");
+    const estimate = page.getByRole("region", { name: "Accepted sourcing estimates" }).getByRole("listitem").filter({ hasText: "Bench Q24" });
+    await expect(estimate.getByText(/Q24-COVER.*74,500 sourcing cost/)).toBeVisible();
+    await estimate.getByRole("link", { name: "Open accepted terms" }).click();
+    await expect(page.getByLabel("Component cost per unit")).toHaveValue("72000");
+    await expect(page.getByLabel("Transport expenses")).toHaveValue("2500");
+    await expect(page.getByText("Provisional estimate. Confirm compatibility before ordering.")).toBeVisible();
+    await supplier.goto("/account/workspace#history");
+    await expect(supplier.getByRole("region", { name: "Accepted sourcing estimates" })).toHaveCount(0);
+  } finally { await context.close(); }
 });

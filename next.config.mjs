@@ -10,6 +10,9 @@ const config = {
     }, ...["/auth/:path*", "/account/:path*", "/onboarding"].map(source => ({
       source,
       headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }],
+    })), ...["/auth/:path*", "/account/:path*", "/onboarding", "/guest", "/api/:path*"].map(source => ({
+      source,
+      headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
     }))];
   },
 };

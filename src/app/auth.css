@@ -11,7 +11,7 @@
 .auth-card h1 { margin: 12px 0 8px; line-height: 1.06; font-size: clamp(1.85rem, 4vw, 2.6rem); letter-spacing: -.04em; }
 .auth-card h2 { font-size: 1.15rem; margin: 18px 0 0; }
 .auth-description, .account-workspace { color: var(--muted); margin: 0 0 8px; }
-.auth-back, .auth-links a, .account-menu a, .account-workspace-link { color: var(--accent); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.auth-back, .auth-links a, .account-workspace-link { color: var(--accent); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
 .auth-back { align-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-size: .875rem; }
 .auth-form { display: grid; gap: 14px; margin-top: 14px; }
 .auth-field { display: grid; gap: 5px; }
@@ -24,12 +24,12 @@
 .auth-provider img { max-width: 100%; height: auto; }
 .auth-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 16px 0 0; font-size: .9rem; }
 .auth-links a { padding-block: 5px; }
-.auth-message, .account-menu { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); overflow-wrap: anywhere; }
+.auth-message { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); overflow-wrap: anywhere; }
 .auth-error { border-color: var(--control); margin: 0; }
-.account-menu p { margin: 6px 0; }
+.auth-header-actions { align-items: center; }
 .account-workspace { margin-top: 14px; }
 .auth-appearance { position: relative; }
-.auth-appearance summary, .account-menu summary { cursor: pointer; font-weight: 650; min-height: 28px; }
+.auth-appearance summary { cursor: pointer; font-weight: 650; min-height: 28px; }
 .auth-appearance summary { padding: 8px; border-radius: 8px; }
 .auth-appearance-panel { position: absolute; top: 100%; right: 0; z-index: 1; width: max-content; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
 .auth-appearance .appearance-picker { margin: 0; }

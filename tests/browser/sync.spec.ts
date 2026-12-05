@@ -115,7 +115,7 @@ test("consented import, offline edit, conflict, cross-device history, account sw
     await page.unroute("**/api/account/sync");
     const accountTab = await context.newPage();
     await accountTab.goto("/account");
-    await accountTab.getByText("Account menu", { exact: true }).click();
+  await accountTab.getByLabel(/^Account menu for /).click();
     await accountTab.getByRole("button", { name: "Sign out", exact: true }).click();
     await expect(page.getByText(/Your account session changed/)).toBeVisible();
     await login(accountTab, otherAccount);
@@ -124,6 +124,9 @@ test("consented import, offline edit, conflict, cross-device history, account sw
     await expect(accountTab.getByText("No pending changes", { exact: true })).toBeVisible();
     const denied = await accountTab.request.get("/api/account/sync", { headers: { "X-PartLink-Account": "10000000-0000-0000-0000-000000000001" } });
     expect(denied.status()).toBe(401);
+    await accountTab.getByLabel(/^Account menu for /).click();
+    await accountTab.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(accountTab).toHaveURL(/state=signed-out$/);
     await login(page, account);
     await workspace(page, "settings");
     await page.getByRole("button", { name: "Retry pending changes" }).click();
@@ -141,6 +144,76 @@ test("consented import, offline edit, conflict, cross-device history, account sw
     const mode = hostedRun ? "loopback app with hosted development Supabase" : "loopback simulated Supabase";
     await writeFile(artifacts + browserName + "-sync-requests.json", JSON.stringify({ mode, ocr, responses: await Promise.all(metrics) }, null, 2));
   } finally { await second.close(); }
+});
+
+test("signed-in navigation and explicit device save survive refresh and a new browser context", async ({ page, browser, browserName }) => {
+  test.skip(Boolean(hostedRun), "Uses the isolated test account");
+  const email = "sync-" + browserName + "-b@example.invalid";
+  await login(page, email);
+  const menu = page.getByLabel("Account menu for Synthetic Workspace B");
+  await page.goto("/about");
+  await expect(menu).toBeVisible();
+  await expect(page.getByRole("link", { name: /Sign in|Create an account/ })).toHaveCount(0);
+  await page.reload();
+  await expect(menu).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await menu.click();
+  const productMenu = await page.locator(".profile-popover").boundingBox();
+  expect(productMenu && productMenu.x >= 0 && productMenu.x + productMenu.width <= 390).toBeTruthy();
+  await page.getByRole("link", { name: "Profile", exact: true }).click();
+  await expect(page.getByLabel("Display name")).toHaveValue("Synthetic Workspace B");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  for (const route of ["/", "/auth/sign-in", "/auth/sign-up"]) {
+    await page.goto(route);
+    await expect(page).toHaveURL(/\/account\/workspace$/);
+    await expect(menu).toBeVisible();
+  }
+  await menu.click();
+  await expect(page.locator(".profile-popover").getByText("Technician", { exact: true })).toBeVisible();
+  const bounds = await page.locator(".profile-popover").boundingBox();
+  expect(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390).toBeTruthy();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Workspace settings" })).toBeVisible();
+  await menu.click();
+  await page.getByRole("link", { name: "Workspace", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Repair workspace" })).toBeVisible();
+  await menu.click();
+  await page.getByRole("link", { name: "Guest workspace", exact: true }).click();
+  await expect(page).toHaveURL(/\/guest$/);
+  await expect(page.locator(".breadcrumb")).toContainText("Guest workspace");
+  await menu.click();
+  await page.getByRole("link", { name: "Workspace", exact: true }).click();
+  await expect(page.locator(".breadcrumb")).toContainText("Technician workspace");
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await page.goto("/account/workspace#repair/identify");
+  await page.getByLabel("Model, part number or request").fill("Arcfield A14");
+  await page.getByRole("button", { name: "Find matches" }).click();
+  await page.getByRole("button", { name: /Confirm Arcfield A14/i }).click();
+  const save = page.getByRole("button", { name: "Save device to account" });
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(page.getByText("Device saved to your account. Find it in History.")).toBeVisible();
+  await page.getByRole("button", { name: "View saved devices in History" }).click();
+  const saved = page.locator("section").filter({ has: page.getByRole("heading", { name: "Saved devices", exact: true }) });
+  await expect(saved).toContainText("Arcfield A14");
+  await page.reload();
+  await expect(saved).toContainText("Saved to cloud");
+
+  await menu.click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL(/state=signed-out$/);
+  const fresh = await browser.newContext({ baseURL: "http://127.0.0.1:3100" });
+  try {
+    const reopened = await fresh.newPage();
+    await login(reopened, email);
+    await workspace(reopened, "history");
+    const device = reopened.locator("section").filter({ has: reopened.getByRole("heading", { name: "Saved devices", exact: true }) });
+    await expect(device).toContainText("Arcfield A14");
+    await expect(device).toContainText("Saved to cloud");
+  } finally {
+    await fresh.close();
+  }
 });
 
 test("a server-side recovery callback suspends the previously signed-in workspace in another tab", async ({ page, context, browserName }) => {

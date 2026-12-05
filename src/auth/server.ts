@@ -8,6 +8,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Database } from "../database/database.generated";
 import { authConfig, googleCallbackPath, sessionCookieName, sessionCookieOptions } from "./config";
+import { workspaceIdentity } from "./workspace-identity";
 
 const recoveryCookie = "partlink-recovery";
 const googleFlowCookie = "partlink-google-flow";
@@ -79,10 +80,30 @@ export async function verifiedUser(auth: NonNullable<Awaited<ReturnType<typeof s
   }
 }
 
-export const requireAccount = cache(async () => {
+const accountSession = cache(async () => {
   const auth = await serverAuth();
-  if (!auth) redirect("/auth/sign-in?state=unavailable");
+  if (!auth) return null;
   const { user, unavailable } = await verifiedUser(auth);
+  return { auth, user: user?.is_anonymous ? null : user, unavailable };
+});
+
+export async function currentAccount() {
+  const session = await accountSession();
+  return session?.user ? { auth: session.auth, user: session.user } : null;
+}
+
+export const currentWorkspaceIdentity = cache(async () => {
+  const session = await currentAccount();
+  if (!session) return null;
+  const { auth, user } = session;
+  const { data } = await auth.client.from("profiles").select("display_name").eq("user_id", user.id).maybeSingle();
+  return workspaceIdentity(user, data?.display_name);
+});
+
+export const requireAccount = cache(async () => {
+  const session = await accountSession();
+  if (!session) redirect("/auth/sign-in?state=unavailable");
+  const { auth, user, unavailable } = session;
   if (!user) {
     const state = unavailable ? "unavailable" : auth.hasSession || auth.hadSession ? "expired" : "required";
     redirect("/auth/sign-in?state=" + state);

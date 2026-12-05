@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { describeModel } from "../workflow/demo-catalogue";
 import { currencies, formatMoney, isCurrency } from "../workflow/quotation";
 import { emptyWorkspace, readWorkspace } from "../workflow/storage";
@@ -16,7 +16,9 @@ import { AppearancePicker } from "./appearance";
 import { Empty, Feedback, Panel, errorMessage } from "./ui";
 import "../app/sync.css";
 
-export function AccountWorkspace({ owner, account }: { owner: string; account: string }) {
+export function AccountWorkspace({ owner, account, displayName, workspaceLabel, accountMenu }: {
+  owner: string; account: string; displayName: string; workspaceLabel: string; accountMenu: ReactNode;
+}) {
   const [store] = useState(() => createSyncStore(owner));
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.serverSnapshot);
 
@@ -89,11 +91,8 @@ export function AccountWorkspace({ owner, account }: { owner: string; account: s
     void store.flush();
   }
 
-  function saveDevice(modelId: string, automatic = false) {
-    if (retained.get("device/" + modelId)) {
-      if (!automatic) setNotice("This device is already saved or pending.");
-      return;
-    }
+  function saveDevice(modelId: string) {
+    if (retained.get("device/" + modelId)) return;
     queue("device", modelId, base("device", modelId), { version: 1, modelId });
   }
 
@@ -112,15 +111,15 @@ export function AccountWorkspace({ owner, account }: { owner: string; account: s
 
   if (state.locked) return <main className="content"><h1>Account workspace</h1>
     <Feedback>{state.message}</Feedback><a className="button secondary" href="/account/workspace">Reopen account workspace</a>
-    <p><Link href="/" prefetch={false}>Continue to guest workspace</Link></p></main>;
+    <p><Link href="/guest" prefetch={false}>Continue to guest workspace</Link></p></main>;
 
   const heading = <section className="sync-banner" aria-label="Account synchronization">
-    <div><strong>Account workspace</strong><small>{account}</small>
-      <span role="status" aria-live="polite">{state.syncing ? "Synchronizing…" : !state.ready ? (state.message ? "Device storage unavailable" : "Preparing device storage…") :
-        state.queue.length ? state.queue.length + " pending " + (state.queue.length === 1 ? "change" : "changes") : "No pending changes"}</span>
+    <div><strong>{displayName}</strong><small>{workspaceLabel}</small>
+      <span role="status">{state.syncing ? "Synchronizing…" : !state.ready ? (state.message ? "Device storage unavailable" : "Preparing device storage…") :
+        state.queue.length ? state.queue.length + " pending " + (state.queue.length === 1 ? "change" : "changes") :
+          state.readFailed ? "Cloud history unavailable" : !state.loaded ? "Loading cloud history…" : "No pending changes"}</span>
     </div>
-    <div className="actions"><a className="button secondary" href="/account/workspace#settings">Sync settings</a>
-      <Link className="button quiet" href="/" prefetch={false}>Guest workspace</Link></div>
+    <a className="button secondary" href="/account/workspace#settings">Sync settings</a>
     {state.message && <span role="status">{state.message}</span>}
     {notice && <span role="alert">{notice}</span>}
   </section>;
@@ -173,21 +172,28 @@ export function AccountWorkspace({ owner, account }: { owner: string; account: s
   </div>;
 
   return <div className="sync-protected">
-    <RepairWorkspace data={data} error="" update={apply => {
+    <RepairWorkspace data={data} error="" accountMenu={accountMenu} update={apply => {
       const next = apply(data);
       if (state.enabled && preferences.remember && next.recent[0] && next.recent[0] !== data.recent[0]) {
-        act(() => saveDevice(next.recent[0]!, true));
+        act(() => saveDevice(next.recent[0]!));
       }
       return true;
     }} account={{
-      banner: heading, settings: controls, canSave: state.ready,
+      banner: heading, settings: controls, canSave: state.ready, label: workspaceLabel,
       assessed: id => {
         const item = retained.get("repair/" + id);
         return Boolean(item && "assessed" in item && item.assessed);
       },
       base: id => base("repair", id),
       save: (job, version, assessed) => queue("repair", job.id, version, repairPayload(job, assessed)),
-      saveDevice: id => saveDevice(id),
+      saveDevice,
+      deviceStatus: id => {
+        if (!retained.get(recordRef("device", id))) return "";
+        const status = mark("device", id);
+        return status === "Saved to cloud" ? "Device saved to your account. Find it in History." :
+          status === "Pending synchronization" ? "Device queued on this browser. Waiting to save to your account." :
+          status + ". Open Sync settings to review this device.";
+      },
       renderHistory: (open, start) => <div className="grid history-layout">
         <Panel title="Cloud repair history" description="Open saved repairs to recover a draft or update its quotation.">
           {jobs.length ? <ul className="item-list">{jobs.map(job => {

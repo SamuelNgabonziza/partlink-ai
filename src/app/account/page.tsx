@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { saveProfile, signOut } from "../../auth/actions";
+import { saveProfile } from "../../auth/actions";
 import { experience } from "../../auth/input";
 import { profileFields } from "../../auth/profile-fields";
 import { accountProfile, requireAccount } from "../../auth/server";
+import { workspaceIdentity } from "../../auth/workspace-identity";
 import { AuthForm, VerifiedSessionNotice } from "../../components/auth-form";
 import { AuthShell } from "../../components/auth-shell";
 
@@ -25,16 +26,12 @@ export default async function AccountPage({ searchParams }: {
   const { state } = await searchParams;
   const selected = experience(user.user_metadata.account_experience);
 
-  return <AuthShell title="Your account" description="Manage your profile and workspace preferences." workspace>
+  return <AuthShell title="Your account" description="Manage your profile and workspace preferences."
+    identity={workspaceIdentity(user, record?.profile?.display_name)}>
     <VerifiedSessionNotice owner={user.id} />
     {state === "saved" && <p role="status" className="auth-message">Profile saved.</p>}
     {state === "password-updated" && <p role="status" className="auth-message">Password updated.</p>}
-    <details className="account-menu">
-      <summary>Account menu</summary>
-      <p className="account-email">{user.email}</p>
-      <Link href="/account#profile" prefetch={false}>Edit profile</Link>
-      <AuthForm sessionChange action={signOut} submit="Sign out" pending="Signing out…" secondary />
-    </details>
+    {user.email && <p className="account-email">{user.email}</p>}
     {record?.profile ? <>
       <p><Link className="button primary" href="/account/workspace" prefetch={false}>Open account workspace</Link></p>
       {selected && <p className="account-workspace">{workspaceHelp[selected]}{" "}

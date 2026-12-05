@@ -1,4 +1,4 @@
-param([switch]$CheckFiles)
+param([switch]$CheckFiles, [string]$ApplyApproved)
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -26,6 +26,12 @@ function Test-ReviewedFiles {
 
 Test-ReviewedFiles
 Write-Output "Reviewed SHA-256 (LF): $($approved[$migration])"
+if ($ApplyApproved) {
+    $exactFile = Join-Path $root "supabase/migrations/$migration"
+    if ($CheckFiles -or $ApplyApproved -cne $approved[$migration] -or (Get-FileHash -LiteralPath $exactFile -Algorithm SHA256).Hash -ne $ApplyApproved) {
+        throw 'Hosted apply requires the exact approved SHA-256 and reviewed file bytes.'
+    }
+}
 if ($CheckFiles) { return }
 
 $cli = Get-Command supabase.exe -ErrorAction SilentlyContinue
@@ -34,24 +40,24 @@ $bin = if ($cli) { $cli.Source } else {
 }
 if ((& $bin --version | Out-String).Trim() -cne '3.4.0') { throw 'Expected reviewed Supabase CLI 3.4.0.' }
 $ca = (Resolve-Path (Join-Path $env:USERPROFILE 'Downloads/prod-ca-2021.crt')).Path
-$endpoint = "postgresql://postgres.$project@aws-1-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=verify-full"
+$pooler = 'aws-1-eu-west-1.pooler.supabase.com'
+$endpoint = "postgresql://postgres.$project@${pooler}:5432/postgres?sslmode=verify-full"
 
-function Invoke-ReadOnlyCli([string]$command) {
+function Invoke-ProtectedProcess([string]$file, [string]$arguments, [hashtable]$environment, [string]$passwordVariable) {
     $start = [Diagnostics.ProcessStartInfo]::new()
-    $start.FileName = $bin
-    $start.Arguments = "$command --remote=$endpoint"
+    $start.FileName = $file
+    $start.Arguments = $arguments
     $start.WorkingDirectory = $root
     $start.UseShellExecute = $false
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
-    $start.EnvironmentVariables['PGSSLROOTCERT'] = $ca
-    $start.EnvironmentVariables['SUPABASE_DB_SEED_ENABLED'] = 'false'
+    foreach ($key in $environment.Keys) { $start.EnvironmentVariables[$key] = $environment[$key] }
     $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
     try {
-        $start.EnvironmentVariables['PGPASSWORD'] = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+        $start.EnvironmentVariables[$passwordVariable] = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
         $child = [Diagnostics.Process]::Start($start)
     } finally {
-        $start.EnvironmentVariables.Remove('PGPASSWORD')
+        $start.EnvironmentVariables.Remove($passwordVariable)
         [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
     }
     try {
@@ -61,24 +67,69 @@ function Invoke-ReadOnlyCli([string]$command) {
             $child.Kill()
             throw 'Session Pooler check timed out.'
         }
-        if ($child.ExitCode -ne 0) { throw "Session Pooler check failed (exit $($child.ExitCode)). Check the project login and TLS certificate locally." }
-        return $stdout.Result + [Environment]::NewLine + $stderr.Result
+        return @{ Code = $child.ExitCode; Output = $stdout.Result; Diagnostic = $stderr.Result }
     } finally { $child.Dispose() }
+}
+
+function Invoke-SessionCli([string]$command) {
+    $result = Invoke-ProtectedProcess $bin "$command --output-format json --remote=$endpoint" @{
+        PGSSLROOTCERT = $ca; SUPABASE_DB_SEED_ENABLED = 'false'
+    } 'PGPASSWORD'
+    if ($result.Code -ne 0) { throw "Session Pooler CLI failed during '$command' (exit $($result.Code)). Inspect hosted state before retrying." }
+    $data = ConvertFrom-Json -InputObject $result.Output
+    if ($data.target.kind -ne 'db-url' -or $data.target.host -ne $pooler -or $data.target.port -ne 5432) {
+        throw 'The CLI did not confirm the reviewed Session Pooler target.'
+    }
+    return $data
+}
+
+function Test-History([bool]$applied) {
+    $history = Invoke-SessionCli 'migration list'
+    $expected = @($approved.Keys | ForEach-Object { $_.Substring(0, 14) })
+    $local = @($history.migrations | ForEach-Object { $_.local })
+    $remote = @($history.migrations | ForEach-Object { $_.remote })
+    $expectedRemote = $expected.Clone()
+    if (-not $applied) { $expectedRemote[-1] = '' }
+    if (($local -join ',') -ne ($expected -join ',') -or ($remote -join ',') -ne ($expectedRemote -join ',')) {
+        throw 'Local or remote migration history differs from the reviewed sequence.'
+    }
+}
+
+function Invoke-Verification([string]$mode) {
+    $verification = Invoke-ProtectedProcess $node "scripts/verify-catalogai-hosted.mjs $mode" @{
+        PARTLINK_CATALOGAI_CA = $ca
+    } 'PARTLINK_CATALOGAI_DB'
+    $verification.Output.Trim() | Write-Output
+    if ($verification.Code -ne 0) { throw $verification.Diagnostic.Trim() }
+}
+
+if ($ApplyApproved) {
+    $node = (Get-Command node.exe -ErrorAction Stop).Source
+    if (-not (Test-Path -LiteralPath (Join-Path $root 'artifacts/phase5b/runtime/node_modules/postgres'))) {
+        throw 'The existing PostgreSQL verification client is unavailable.'
+    }
 }
 
 $secret = Read-Host 'Enter the project database password for the Session Pooler (hidden)' -AsSecureString
 try {
     if (-not $secret.Length) { throw 'Password entry was empty.' }
-    $history = Invoke-ReadOnlyCli 'migration list'
-    $rows = @([regex]::Matches($history, '(?m)^\s*(?<local>\d{14})?\s*\|\s*(?<remote>\d{14})?\s*\|'))
-    $remote = @($rows | ForEach-Object { $_.Groups['remote'].Value } | Where-Object { $_ })
-    $expected = @($approved.Keys | Where-Object { $_ -ne $migration } | ForEach-Object { $_.Substring(0, 14) })
-    if (($remote -join ',') -ne ($expected -join ',')) { throw 'Remote history differs from the four reviewed versions. Stop and inspect migration history.' }
+    Test-History $false
+    if ($ApplyApproved) { Invoke-Verification '--preflight' }
 
     Test-ReviewedFiles
-    $preview = Invoke-ReadOnlyCli 'db push --skip-vault --dry-run'
-    $pending = @([regex]::Matches($preview, '\b\d{14}_[A-Za-z0-9_.-]+\.sql\b') |
-        ForEach-Object { $_.Value } | Select-Object -Unique)
-    if ($pending.Count -ne 1 -or $pending[0] -cne $migration) { throw 'Dry run did not list exactly the reviewed CatalogAI migration.' }
-    Write-Output "Dry run passed. Sole pending file: $migration"
+    $preview = Invoke-SessionCli 'db push --skip-vault --dry-run'
+    if ($preview.dryRun -ne $true -or $preview.upToDate -ne $false -or ($preview.migrations -join ',') -cne $migration -or
+        $preview.seeds.Count -ne 0 -or $preview.roles.Count -ne 0) { throw 'Dry run did not list exactly the reviewed CatalogAI migration with no seed or role changes.' }
+    Write-Output "Dry run passed. The sole pending file is $migration; no seeds or roles are pending."
+    if ($ApplyApproved) {
+        Test-ReviewedFiles
+        if ((Get-FileHash -LiteralPath $exactFile -Algorithm SHA256).Hash -ne $ApplyApproved) { throw 'Approved migration bytes changed.' }
+        $result = Invoke-SessionCli 'db push --skip-vault --yes'
+        if ($result.dryRun -ne $false -or ($result.migrations -join ',') -cne $migration -or $result.seeds.Count -ne 0 -or $result.roles.Count -ne 0) {
+            throw 'Apply reported an unexpected result. Inspect hosted history before any retry.'
+        }
+        Write-Output "Apply reported only $migration."
+        Test-History $true
+        Invoke-Verification ''
+    }
 } finally { $secret.Dispose() }

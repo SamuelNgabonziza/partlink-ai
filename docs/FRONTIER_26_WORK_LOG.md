@@ -91,3 +91,9 @@ Nine held-out synthetic cases produced the expected verdicts under both the earl
 The CatalogAI review verified the four earlier hosted migration entries and strengthened validation for direct inserts into the pending owner-scoped table. Two isolated PostgreSQL replays passed. The checked-in Session Pooler runner verifies the reviewed checksums and can only perform a migration history read and dry run. The hosted migration remains pending. [Phase 9B evaluation and migration review](PARTGRAPH_9B.md)
 
 The local production build, typecheck, ESLint, 81 Node tests and 12 focused Chromium cases passed. The browser verified the ranked question, mismatch block, replacement review, simulated supplier comparison and quotation. The isolated Auth fixture covered private import discovery, cross-account denial, Google PKCE and workspace synchronization. Desktop clarification and mobile confirmed-fit screenshots are in `artifacts/partgraph-9b/`.
+
+## 5 December 2026 · Hosted CatalogAI checkpoint
+
+The founder approved the exact CatalogAI migration conditional on a credentialed dry run. The initial runner stopped safely when its table parser received JSON. Codex reproduced the output on loopback PostgreSQL and corrected the parser. A fresh masked Session Pooler run verified the four existing versions and the sole pending file, then applied that file with no seed or role changes. The dashboard independently confirmed the new history entry.
+
+Hosted PostgreSQL verified account ownership, restricted grants and RLS, authorized import, denied cross-account reads, malformed input rejection and publication denial. The controlled records exercised PartVision search and PartGraph reasoning. Both synthetic identities and their imports were rolled back, and an independent query confirmed zero residue. The application branch remains local. [Hosted verification and Phase 9C checkpoint](PARTGRAPH_9B.md#phase-9c-checkpoint)

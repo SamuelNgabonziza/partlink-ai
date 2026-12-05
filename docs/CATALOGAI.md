@@ -24,6 +24,6 @@ The set is small and synthetic. It measures these regression cases. Genkit’s f
 
 ## Migration and Phase 9B
 
-The [migration](../supabase/migrations/20261205090000_catalogai_private_imports.sql) creates a separate owner-scoped table. Owner-only reads and inserts require a permanent account. The application verifies session and origin and validates imports before an atomic insert. The unique index catches concurrent duplicate saves. Two isolated PostgreSQL 17.12 replays passed. Hosted application requires approval.
+The [migration](../supabase/migrations/20261205090000_catalogai_private_imports.sql) creates a separate owner-scoped table. Owner-only reads and inserts require a permanent account. The application verifies session and origin and validates imports before an atomic insert. The unique index catches concurrent duplicate saves. Two isolated PostgreSQL 17.12 replays passed. The reviewed migration was applied to `partlink-ai-dev` on 5 December 2026 after the approved credentialed dry run. [Hosted verification](PARTGRAPH_9B.md#catalogai-migration-review)
 
 CatalogAI accepts 50 rows per batch and searches the first 2,000 reviewed records per account. It retains one record per normalized manufacturer, model and part identifier. Phase 9B adds ranked configuration questions and evidence-backed alternatives on the existing catalogue. Publication remains a separate rights and evidence review. [Phase 9B migration review and evaluation](PARTGRAPH_9B.md)

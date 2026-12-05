@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { openDisclosure } from "./disclosures";
+import { expectNunito } from "./nunito";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
@@ -107,6 +108,7 @@ for (const [layout, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 
         await page.evaluate(() => window.scrollTo(0, 0));
         const dimensions = await page.evaluate(() => ({ actual: document.documentElement.scrollWidth, viewport: innerWidth }));
         expect(dimensions.actual, screen + " horizontal reflow").toBeLessThanOrEqual(dimensions.viewport);
+        await expectNunito(page, `${screen} ${layout} ${theme}`);
         await page.screenshot({ path: `${directory}/${screen}-${layout}-${theme}.png`, fullPage: true, animations: "disabled" });
       };
 

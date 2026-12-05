@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { expectNunitoMatrix } from "./nunito";
 
 test.skip(process.env.PARTLINK_AUTH_TEST_ACTIVE !== "1", "Requires the isolated loopback Auth stub");
 
@@ -138,6 +139,7 @@ test("request password recovery and reset with a validated recovery session", as
   await expect(page.getByRole("heading", { name: "Check for a reset link" })).toBeVisible();
   await page.goto("/auth/callback?code=synthetic-pkce-code&next=https://example.invalid");
   await expect(page).toHaveURL(/\/auth\/reset$/);
+  await expectNunitoMatrix(page, "password reset");
   const value = "New-synthetic-password-5c";
   await page.getByLabel("New password", { exact: true }).fill(value);
   await page.getByLabel("Confirm password", { exact: true }).fill(value);

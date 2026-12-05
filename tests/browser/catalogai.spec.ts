@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { openDisclosure } from "./disclosures";
+import { expectNunitoMatrix } from "./nunito";
 
 async function signIn(page: Page, user: string) {
   await page.goto("/auth/sign-in");
@@ -66,6 +67,7 @@ test("review an import and find it in PartVision without treating a listing as f
   await page.getByLabel("Touchpad connector").selectOption("wide");
   await page.getByRole("button", { name: "Check compatibility" }).click();
   await expect(page.getByText("Documented compatible", { exact: true })).toBeVisible();
+  await expectNunitoMatrix(page, "private catalogue compatibility and quoted part details");
   await page.getByRole("link", { name: "Compare simulated offers in PartRadar" }).click();
   await expect(page.getByRole("heading", { name: "Compare your options", exact: true })).toBeVisible();
   await openDisclosure(page, "Write a message to a supplier");

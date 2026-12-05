@@ -58,6 +58,7 @@ export function Workspace({ accountMenu }: { accountMenu?: ReactNode }) {
 }
 
 type AccountControls = {
+  owner: string;
   banner: ReactNode; settings: ReactNode; canSave: boolean; label: string;
   experience: "Consumer" | "Technician" | "Supplier" | null;
   base: (id: string) => number;
@@ -307,7 +308,7 @@ export function RepairWorkspace({ data, error, update, account, accountMenu }: {
             {draft.modelId && visibleStep > 0 && <span className="subtle-chip">{describeModel(draft.modelId)}</span>}
           </div>
           {visibleStep === 0 && <Identification key={searchSeed.revision} initialQuery={searchSeed.value} onConfirm={confirmDevice}
-            ranking={account ? undefined : data.ranking} />}
+            ranking={account ? undefined : data.ranking} privateOwner={account?.owner} />}
           {visibleStep === 1 && <RepairStage stage={fitStage} label="compatibility" stageProps={{
             draft, suggestedPartIds: partSuggestions, change: changeFit, checked: fitChecked, onCheck: () => setFitChecked(true), onNext: () => goToStep(2),
           }} />}

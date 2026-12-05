@@ -10,6 +10,41 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      catalogue_imports: {
+        Row: {
+          id: string
+          owner_id: string
+          manufacturer: string
+          model: string
+          part_number: string
+          category: string
+          attributes: Json
+          price: string | null
+          currency: string | null
+          availability: string | null
+          source_reference: string | null
+          source_label: string
+          rights: string
+          original_row: Json
+          created_at: string
+        }
+        Insert: {
+          manufacturer: string
+          model: string
+          part_number: string
+          category: string
+          attributes: Json
+          price?: string | null
+          currency?: string | null
+          availability?: string | null
+          source_reference?: string | null
+          source_label: string
+          rights: string
+          original_row: Json
+        }
+        Update: never
+        Relationships: []
+      }
       account_roles: {
         Row: {
           assigned_at: string

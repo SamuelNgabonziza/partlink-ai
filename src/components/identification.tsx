@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
 import { Camera, Focus, Laptop, Search, ShieldCheck } from "lucide-react";
 import { identifyCandidates } from "../workflow/identification.ts";
 import { catalogue } from "../workflow/demo-catalogue.ts";
@@ -10,6 +12,7 @@ import { Empty, Feedback, Panel, errorMessage } from "./ui";
 
 type Candidates = ReturnType<typeof identifyCandidates>;
 const noCrop: CropMargins = { left: 0, top: 0, right: 0, bottom: 0 };
+const PrivateVisionMatches = dynamic(() => import("./private-vision-matches").then(module => module.PrivateVisionMatches));
 
 async function exampleLabel(): Promise<File> {
   const canvas = document.createElement("canvas");
@@ -30,12 +33,14 @@ async function exampleLabel(): Promise<File> {
   return new File([blob], "synthetic-label.png", { type: "image/png" });
 }
 
-export function Identification({ initialQuery = "", onConfirm, ranking }: {
+export function Identification({ initialQuery = "", onConfirm, ranking, privateOwner }: {
   initialQuery?: string;
   onConfirm: (modelId: string, candidates?: Candidates) => void;
   ranking?: RankingPreferences | undefined;
+  privateOwner?: string | undefined;
 }) {
   const [query, setQuery] = useState(initialQuery);
+  const [privateLookup, setPrivateLookup] = useState({ text: initialQuery, source: "typed" as "typed" | "ocr" });
   const [manual, setManual] = useState("");
   const [candidates, setCandidates] = useState<Candidates | null>(() => initialQuery ? identifyCandidates(catalogue, initialQuery, { ranking }) : null);
   const [image, setImage] = useState<ImageBitmap | null>(null);
@@ -67,6 +72,7 @@ export function Identification({ initialQuery = "", onConfirm, ranking }: {
     setImage(null);
     setScan(null);
     setCandidates(null);
+    setPrivateLookup({ text: "", source: "typed" });
     try {
       const tools = imageTools ?? await import("../workflow/ocr.ts").catch(() => {
         throw new Error("Image tools could not load. Check the connection and try again. Typed search still works.");
@@ -106,6 +112,7 @@ export function Identification({ initialQuery = "", onConfirm, ranking }: {
       if (controller.signal.aborted) return;
       setScan({ confidence: result.confidence, elapsedMs: result.elapsedMs, passes: result.passes });
       setCandidates(identifyCandidates(catalogue, result.text, { source: "ocr", ranking }));
+      if (privateOwner) setPrivateLookup({ text: result.text, source: "ocr" });
     } catch {
       if (!controller.signal.aborted) setIssue("Label reading did not finish. Check the connection, retry this crop, or use typed search.");
     } finally {
@@ -133,16 +140,20 @@ export function Identification({ initialQuery = "", onConfirm, ranking }: {
           }
           setScan(null);
           setCandidates(identifyCandidates(catalogue, query, { ranking }));
+          if (privateOwner) setPrivateLookup({ text: query, source: "typed" });
         }}>
           <label>Model, part number or request
             <input className="focus-search" name="catalogue-query" autoComplete="off" spellCheck={false} type="search" value={query}
               maxLength={320} required placeholder="e.g. Touchpad for Arcfield A14…"
-              onChange={event => { setQuery(event.target.value); setCandidates(null); setScan(null); }} />
+              onChange={event => { setQuery(event.target.value); setCandidates(null); setScan(null); setPrivateLookup({ text: "", source: "typed" }); }} />
           </label>
           <button className={image || candidates?.models.length === 1 ? "button secondary" : "button primary"}><Search size={17} aria-hidden />Find matches</button>
         </form>
       </Panel>
     </div>
+    {privateOwner && (privateLookup.text.trim()
+      ? <PrivateVisionMatches owner={privateOwner} query={privateLookup.text} source={privateLookup.source} />
+      : <p className="hint">Your reviewed imports appear in PartVision search. <Link href="/account/catalogue" prefetch={false}>Open CatalogAI</Link></p>)}
     {candidates && <Panel title="Candidate matches" icon={Laptop} description="Check the label and confirm the model before checking a part.">
       <div role="status" className="candidate-summary">
         <span className="sr-only">{candidates.models.length === 1 ? "One model matched." :
@@ -210,6 +221,7 @@ export function Identification({ initialQuery = "", onConfirm, ranking }: {
                     setMargins(previous => ({ ...previous, [side]: Number(event.target.value) }));
                     setCandidates(null);
                     setScan(null);
+                      setPrivateLookup({ text: "", source: "typed" });
                   }} />
               </label>)}
           </fieldset>

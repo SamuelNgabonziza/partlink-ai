@@ -10,6 +10,7 @@ export async function startAuthStub() {
   const sessions = new Map();
   const googleCodes = new Map();
   const workspace = new Map();
+  const catalogueImports = new Map();
   function addUser(email, accountExperience, profile) {
     const user = {
       id: randomUUID(), aud: "authenticated", role: "authenticated", email,
@@ -147,6 +148,23 @@ export async function startAuthStub() {
           if (!user || method !== "GET" || url.searchParams.get("owner_id") !== "eq." + user.id) return error(403, "42501");
           const rows = [...workspace.values()].filter(row => row.owner === user.id && row.payload !== null);
           return json(200, rows.sort((a, b) => a.kind.localeCompare(b.kind) || a.record_id.localeCompare(b.record_id)));
+        }
+        case "/rest/v1/catalogue_imports": {
+          if (!user) return error(403, "42501");
+          const records = catalogueImports.get(user.id) ?? [];
+          if (method === "GET" && url.searchParams.get("owner_id") === "eq." + user.id) {
+            const id = url.searchParams.get("id");
+            const found = records.filter(row => !id || (id.startsWith("eq.") ? row.id === id.slice(3) : row.id > id.slice(3)))
+              .sort((a, b) => a.id.localeCompare(b.id));
+            const selection = (url.searchParams.get("select") ?? "").split(",");
+            return json(200, found.map(row => Object.fromEntries(selection.map(field => [field, row[field]]))));
+          }
+          if (method !== "POST" || !Array.isArray(body) || body.some(row => "owner_id" in row)) return error(403, "42501");
+          const key = row => [row.manufacturer, row.model, row.part_number].map(s => s.toLowerCase().replace(/[^a-z0-9]/g, "")).join("/");
+          const identities = [...records, ...body].map(key);
+          if (new Set(identities).size !== identities.length) return error(409, "23505");
+          catalogueImports.set(user.id, [...records, ...body.map(row => ({ ...row, id: randomUUID() }))]);
+          return json(201, {});
         }
         case "/rest/v1/rpc/sync_workspace_record": {
           if (!user || method !== "POST" || body.account !== user.id) return error(403, "42501");

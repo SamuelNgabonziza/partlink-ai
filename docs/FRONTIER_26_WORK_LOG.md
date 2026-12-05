@@ -73,3 +73,11 @@ The Phase 7B review uses synthetic device records. The production release and th
 The deployed account build successfully saved the synthetic Arcfield A14. A newly opened workspace fetched the record from Supabase and displayed it in History. Phase 7C reorganizes the existing repair tools around finding the device, checking a replacement, comparing options, and reviewing and saving the repair. The account save controls use the existing ownership and retry rules. The workflow keeps label recognition in the browser and compatibility decisions tied to catalogue evidence.
 
 The production sitemap returned valid XML with the two public pages and no redirect or deployment sign-in prompt. The Search Console sitemap row reported Success and two discovered pages on 5 December. This records sitemap discovery.
+
+## 5 December 2026 · Phase 9A private catalogue intelligence
+
+The founder directed CatalogAI to prioritize authorized data and evidence-backed discovery. Codex added CSV and pasted-list parsing, editable mapping and review, duplicate and conflict checks, private reviewed records, and account-only PartVision discovery. PartGraph evaluates separately reviewed evidence through the existing deterministic engine. Imported listings cannot establish fit or publish catalogue records.
+
+The original synthetic evaluation matched 36 of 36 normalized fields across four lists, classified all six duplicate and conflict cases, and matched seven of eight expected search outcomes. Two isolated PostgreSQL replays passed. The hosted migration requires approval. [CatalogAI implementation and evaluation](CATALOGAI.md)
+
+Chromium verified CSV upload and remapping, confirmed private saves, duplicate blocking, PartVision discovery, and PartGraph handling of unknown, compatible and conflicting evidence. An alternate account could not retrieve the owner’s records. The browser used the isolated Auth and data API fixture. Database RLS was checked separately in PostgreSQL. Lint, typecheck, the production build, 77 Node tests and eight focused browser regressions passed, followed by a passing rerun of the expanded CatalogAI journey.

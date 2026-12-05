@@ -179,7 +179,7 @@ export function AccountWorkspace({ owner, account, experience, workspaceLabel, a
       }
       return true;
     }} account={{
-      banner: heading, settings: controls, canSave: state.ready, label: workspaceLabel, experience,
+      owner, banner: heading, settings: controls, canSave: state.ready, label: workspaceLabel, experience,
       assessed: id => {
         const item = retained.get("repair/" + id);
         return Boolean(item && "assessed" in item && item.assessed);

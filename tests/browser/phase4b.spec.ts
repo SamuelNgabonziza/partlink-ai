@@ -1,3 +1,4 @@
+import { openDisclosure } from "./disclosures";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
@@ -10,7 +11,7 @@ async function identify(page: Page) {
 async function fit(page: Page) {
   await page.getByLabel("Touchpad connector").selectOption("wide");
   await page.getByRole("button", { name: "Check compatibility", exact: true }).click();
-  await expect(page.getByText("Documented compatible", { exact: true })).toBeVisible();
+  await expect(page.getByText("Fits the selected configuration", { exact: true })).toBeVisible();
 }
 
 test("typing before hydration keeps the query local and preserves it until search is ready", async ({ page, context }) => {
@@ -54,12 +55,13 @@ test("offline work, interrupted stage recovery, quotation correction and data pr
   await page.getByRole("button", { name: "Continue to supplier enquiry" }).click();
   await expect(page.getByText("This step could not load.", { exact: false })).toBeVisible();
   await page.goBack();
-  await expect(page.getByText("Documented compatible", { exact: true })).toBeVisible();
+  await expect(page.getByText("Fits the selected configuration", { exact: true })).toBeVisible();
   await page.goForward();
   await expect(page.getByRole("button", { name: "Retry loading this step" })).toBeVisible();
   await context.setOffline(false);
   await page.getByRole("button", { name: "Retry loading this step" }).click();
-  await expect(page.getByText("Candidate AX-T14-201")).toBeVisible();
+  await expect(page.getByRole("strong").filter({ hasText: /^AX-T14-201$/ })).toBeVisible();
+  await openDisclosure(page, "Write a message to a supplier");
   await page.getByRole("button", { name: "Generate enquiry" }).click();
   await expect(page.getByLabel("Editable enquiry")).toHaveValue(/AX-T14-201/);
   await page.getByRole("button", { name: "Continue to quotation" }).click();
@@ -113,8 +115,10 @@ test("OCR keeps the crop through cancellation, first-load network failure and re
   try {
     await page.goto("/");
     await page.getByRole("button", { name: "New repair job" }).click();
+    await openDisclosure(page, "Scan a device label");
     const label = page.getByLabel("Label image");
     await context.setOffline(true);
+    await openDisclosure(page, "Scan a device label");
     await page.getByRole("button", { name: "Use a synthetic label" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Image tools could not load" })).toBeVisible();
     const query = page.getByLabel("Model, part number or request");
@@ -131,6 +135,7 @@ test("OCR keeps the crop through cancellation, first-load network failure and re
     await expect(page.getByRole("alert").filter({ hasText: "exceeds 16 megapixels" })).toBeVisible();
     await label.setInputFiles({ name: "damaged.jpg", mimeType: "image/jpeg", buffer: Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(21)]) });
     await expect(page.getByRole("alert").filter({ hasText: "could not be opened" })).toBeVisible();
+    await openDisclosure(page, "Scan a device label");
     await page.getByRole("button", { name: "Use a synthetic label" }).click();
     await expect(page.getByRole("img", { name: "Cropped label preview" })).toBeVisible();
     const read = page.getByRole("button", { name: "Read cropped label" });

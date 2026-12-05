@@ -27,13 +27,13 @@ export default async function AccountPage({ searchParams }: {
   const selected = experience(user.user_metadata.account_experience);
 
   return <AuthShell title="Your account" description="Manage your profile and workspace preferences."
-    identity={workspaceIdentity(user, record?.profile?.display_name)}>
+    identity={workspaceIdentity(user, record?.profile?.display_name)} showWorkspaceLink={false}>
     <VerifiedSessionNotice owner={user.id} />
     {state === "saved" && <p role="status" className="auth-message">Profile saved.</p>}
     {state === "password-updated" && <p role="status" className="auth-message">Password updated.</p>}
     {user.email && <p className="account-email">{user.email}</p>}
     {record?.profile ? <>
-      <p><Link className="button primary" href="/account/workspace" prefetch={false}>Open account workspace</Link></p>
+      <p><Link className="button secondary" href="/account/workspace" prefetch={false}>Open account workspace</Link></p>
       {selected && <p className="account-workspace">{workspaceHelp[selected]}{" "}
         {selected !== "supplier" && <Link className="account-workspace-link" href="/account/workspace#repair/identify" prefetch={false}>Identify a device</Link>}
       </p>}

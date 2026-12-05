@@ -17,17 +17,21 @@ const fields: { key: keyof QuoteInput; label: string }[] = [
   { key: "labourCharge", label: "Customer labour charge" },
 ];
 
-export function QuotePanel({ draft, change, onSave, canSave, result, onCalculate }: {
-  draft: RepairDraft; change: (patch: Partial<RepairDraft>) => void; onSave: (() => void) | undefined; canSave: boolean;
+export function QuotePanel({ draft, change, onSave, canSave, result, onCalculate, saveLabel, saveStatus, account, onSettings, onHistory }: {
+  draft: RepairDraft; change: (patch: Partial<RepairDraft>) => void; onSave: () => void; canSave: boolean;
   result: ReturnType<typeof calculateQuote> | null; onCalculate: (result: ReturnType<typeof calculateQuote>) => void;
+  saveLabel: string; saveStatus?: string; account: boolean; onSettings: () => void; onHistory: () => void;
 }) {
   const [error, setError] = useState<{ message: string; field?: keyof QuoteInput } | null>(null);
   const money = (amount: number) => formatMoney(amount, draft.currency);
   const selected = draft.offers.find(offer => offer.id === draft.selectedOfferId);
   const groups = rankSupplierOffers(draft);
   return <>
-    <Panel title="Compare recorded offers" icon={Scale} description="Landed prices reflect the current quantity and transport. Offers are never checked for stock.">
-      {groups.length ? groups.map(({ simulated, entries }) => <section key={String(simulated)} className="stack">
+    {selected && <p className="quote-selection">Selected offer <strong>{selected.supplier}</strong></p>}
+    {groups.length > 0 && <details className="disclosure">
+    <summary>Change the selected supplier offer</summary>
+    <Panel title="Recorded offers" icon={Scale} description="Totals include transport. Availability comes from the replies you entered.">
+      {groups.map(({ simulated, entries }) => <section key={String(simulated)} className="stack">
         <h3>{simulated ? "Simulated offers" : "Recorded replies · unverified"}</h3>
         <ul className="item-list offer-cards">{entries.map(({ offer, total, reason, usable, recommended }) => <li key={offer.id}>
             <span><strong>{offer.supplier}</strong><small>{offer.simulated ? "Simulated offer" : "User-entered · unverified"} · {
@@ -38,8 +42,8 @@ export function QuotePanel({ draft, change, onSave, canSave, result, onCalculate
                 setError(null);
                 change({ selectedOfferId: offer.id, quote: { ...draft.quote, unitCost: offer.unitCost, transport: offer.transport } });
               }}>{selected?.id === offer.id ? "Selected" : "Use offer"}</button>
-          </li>)}</ul></section>) : <Empty>Add a supplier response in the sourcing step or enter costs directly below.</Empty>}
-    </Panel>
+          </li>)}</ul></section>)}
+    </Panel></details>}
     <div className="grid two">
       <Panel title="Repair estimate" icon={Calculator} description={"Currency " + draft.currency + " · quantity " + (draft.quantity || "not set")}>
         <form className="stack" noValidate onSubmit={event => {
@@ -69,7 +73,7 @@ export function QuotePanel({ draft, change, onSave, canSave, result, onCalculate
               }} />
             </label>)}
           </div>
-          <button className="button primary"><Calculator size={17} aria-hidden />Calculate quotation</button>
+          <button className={result && canSave ? "button secondary" : "button primary"}><Calculator size={17} aria-hidden />Calculate quotation</button>
           {error && <div id="quote-error"><Feedback error>{error.message}</Feedback></div>}
         </form>
       </Panel>
@@ -85,8 +89,11 @@ export function QuotePanel({ draft, change, onSave, canSave, result, onCalculate
             <div><dt>Profit margin</dt><dd>{result.margin === null ? "Unavailable (zero revenue)" : result.margin.toFixed(1) + "%"}</dd></div>
           </dl>
         </div> : <Empty>Calculate to see the customer charge, estimated profit and margin.</Empty>}
-        {onSave && <button className="button secondary" onClick={onSave} disabled={!canSave}>Save repair job</button>}
-        {onSave && !canSave && <p className="hint">Turn on local repair history in Settings to save this job.</p>}
+        <button className={result ? "button primary" : "button secondary"} onClick={onSave} disabled={!canSave}>{saveLabel}</button>
+        {!canSave && <div className="stack"><p className="hint">{account ? "Account saving is temporarily unavailable on this device." : "Turn on local history to keep this repair on this browser."}</p>
+          <button type="button" className="button quiet" onClick={onSettings}>Open storage settings</button></div>}
+        {saveStatus && <p className="hint" role="status">{saveStatus}</p>}
+        {saveStatus && <button type="button" className="button quiet" onClick={onHistory}>View History</button>}
       </Panel>
     </div>
   </>;

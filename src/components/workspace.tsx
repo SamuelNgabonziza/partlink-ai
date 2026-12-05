@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
-import { Activity, ArrowRight, Bookmark, Camera, Check, Clock3, HardDrive, Laptop, LayoutGrid, Plus, Search, Settings, Wrench } from "lucide-react";
+import { ArrowRight, Bookmark, Camera, Check, Clock3, Laptop, LayoutGrid, Plus, Search, Settings, Wrench } from "lucide-react";
 import { catalogue, describeModel } from "../workflow/demo-catalogue.ts";
 import { newRepair } from "../workflow/repair-draft.ts";
 import type { RepairDraft } from "../workflow/repair-draft.ts";
@@ -35,7 +35,13 @@ const navigation = [
   { id: "settings", label: "Settings", icon: Settings },
 ] as const;
 type View = typeof navigation[number]["id"];
-const steps = ["Identify device", "Check compatibility", "Supplier enquiry", "Repair quotation"] as const;
+const steps = ["Identify your device", "Find the right replacement", "Compare your options", "Review and save your repair"] as const;
+const stepHelp = [
+  "Search by model or part number, describe the problem, or scan the device label.",
+  "Choose a part and check what the compatibility evidence says about your device.",
+  "Record a supplier reply, write a message, or continue with your own estimate.",
+  "Review your costs and save the repair so you can return to it in History.",
+] as const;
 const stepPaths = ["identify", "compatibility", "sourcing", "quotation"] as const;
 type Step = 0 | 1 | 2 | 3;
 type Candidates = ReturnType<typeof identifyCandidates>;
@@ -53,11 +59,13 @@ export function Workspace({ accountMenu }: { accountMenu?: ReactNode }) {
 
 type AccountControls = {
   banner: ReactNode; settings: ReactNode; canSave: boolean; label: string;
+  experience: "Consumer" | "Technician" | "Supplier" | null;
   base: (id: string) => number;
   assessed: (id: string) => boolean;
   save: (job: SavedJob, version: number, assessed: boolean) => void;
   saveDevice: (id: string) => void;
   deviceStatus: (id: string) => string;
+  repairStatus: (id: string) => string;
   renderHistory: (open: (job: SavedJob) => void, start: () => void) => ReactNode;
 };
 
@@ -83,8 +91,7 @@ export function RepairWorkspace({ data, error, update, account, accountMenu }: {
   const [partSuggestions, setPartSuggestions] = useState<string[]>([]);
   const title = useRef<HTMLHeadingElement>(null);
   const stage = useRef<HTMLHeadingElement>(null);
-  const activeTitle = view === "dashboard" ? "Repair workspace" : view === "job" ? "Repair job" :
-    view === "history" ? "Repair history" : "Workspace settings";
+  const activeTitle = view === "history" ? "Repair history" : "Workspace settings";
 
   const visibleStep = Math.min(step, furthest) as Step;
   const workspaceLabel = account?.label ?? "Guest workspace";
@@ -119,7 +126,7 @@ export function RepairWorkspace({ data, error, update, account, accountMenu }: {
     setView(next); setMessage(""); setSaveError("");
     if (next === "job") setStep(target);
     recordNavigation(next, target);
-    requestAnimationFrame(() => title.current?.focus());
+    requestAnimationFrame(() => (next === "job" ? stage : title).current?.focus());
   }
 
   function goToStep(next: Step) {
@@ -140,7 +147,12 @@ export function RepairWorkspace({ data, error, update, account, accountMenu }: {
     setFurthest(modelId ? 1 : 0);
     if (modelId) update(current => rememberDevice(current, modelId));
     navigate("job", modelId ? 1 : 0);
-    if (scan) requestAnimationFrame(() => document.getElementById("label-image")?.focus());
+    if (scan) requestAnimationFrame(() => {
+      const input = document.getElementById("label-image");
+      const disclosure = input?.closest("details");
+      if (disclosure) disclosure.open = true;
+      input?.focus();
+    });
   }
 
   function openModule(id: ModuleId) {
@@ -235,33 +247,27 @@ export function RepairWorkspace({ data, error, update, account, accountMenu }: {
       document.getElementById("main-content")?.focus();
     }}>Skip to content</a>
     <aside className="sidebar">
-      <Brand sidebar={workspaceLabel} />
+      <Brand sidebar />
       <nav aria-label="Workspace navigation">
         {navigation.map(({ id, icon: Icon, label }) => <button key={id} type="button" onClick={() => navigate(id)}
           aria-current={view === id ? "page" : undefined}><Icon size={19} aria-hidden /><span>{label}</span></button>)}
       </nav>
-      <div className="side-context"><span className="mode"><span aria-hidden />Synthetic catalogue</span>
-        <p>Training records only</p></div>
-      <div className="sidebar-foot"><HardDrive size={17} aria-hidden /><div><strong>{account ? "Account workspace" : "Local workspace"}</strong>
-        <small>{account ? "Private records" : "History " + (data.preferences.remember ? "enabled" : "off")}</small></div></div>
     </aside>
     <div className="app-body">
       <header className="topbar"><span className="breadcrumb">{workspaceLabel} <small aria-hidden>›</small> <strong>{navigation.find(item => item.id === view)?.label}</strong></span>
         <div className="actions top-actions"><Link href="/about" prefetch={false}>Product site</Link>
           {accountMenu || <Link href="/auth/sign-in" prefetch={false}>Sign in</Link>}<AppearanceToggle /></div></header>
       <main id="main-content" tabIndex={-1} className={"content " + (view === "dashboard" ? "overview" : "")}>
-        {view !== "dashboard" && <div className="heading">
+        {view !== "dashboard" && view !== "job" && <div className="heading">
           <div><h1 ref={title} tabIndex={-1}>{activeTitle}</h1>
-            <p>{view === "job" ? "Identify, verify and source the part, then prepare a repair quotation." :
-              account ? "Manage records owned by your account." : view === "history" ? "Review jobs saved on this device." :
-              "Choose your defaults and control what stays on this device."}</p></div>
-          <span className="mode"><span aria-hidden />Synthetic catalogue</span>
+            <p>{view === "history" ? (account ? "Find the devices and repairs saved to your account." : "Find repairs and devices saved on this browser.") :
+              "Manage your preferences, appearance and saved data."}</p></div>
         </div>}
         {account?.banner}
         {error && <Feedback error>{error}</Feedback>}
-        {message && <Feedback>{message}</Feedback>}
+        {message && !(view === "job" && visibleStep === 3) && <Feedback>{message}</Feedback>}
         {saveError && <Feedback error>{saveError}</Feedback>}
-        {view === "dashboard" && <Dashboard account={Boolean(account)} data={data} onStart={startJob} onOpen={reopen} onModule={openModule} heading={title}
+        {view === "dashboard" && <Dashboard account={Boolean(account)} experience={account?.experience ?? null} data={data} onStart={startJob} onOpen={reopen} onModule={openModule} heading={title}
           onHistory={() => navigate("history")} />}
         {view === "history" && (account ? <AccountHistoryContent render={account.renderHistory} open={reopen} start={() => startJob()} /> : <History data={data} onOpen={reopen} onStart={() => startJob()} />)}
         {view === "settings" && account?.settings}
@@ -295,23 +301,11 @@ export function RepairWorkspace({ data, error, update, account, accountMenu }: {
               aria-current={visibleStep === index ? "step" : undefined} disabled={index > furthest}
               onClick={() => goToStep(index as Step)}><span aria-hidden>{index < visibleStep ? <Check size={14} /> : index + 1}</span>{" "}{label}</button>)}
           </nav>
-          <div className="section-heading">
-            <h2 id="repair-stage-heading" ref={stage} tabIndex={-1}>{steps[visibleStep]}</h2>
+          <div className="section-heading repair-heading">
+            <div><h1 id="repair-stage-heading" ref={stage} tabIndex={-1}>{steps[visibleStep]}</h1>
+              <p>{stepHelp[visibleStep]}</p></div>
             {draft.modelId && visibleStep > 0 && <span className="subtle-chip">{describeModel(draft.modelId)}</span>}
           </div>
-          {account && draft.modelId && <section className="account-save" aria-label="Save to your account">
-            <div className="actions">
-              <button type="button" className={visibleStep === 3 ? "button secondary" : "button primary"}
-                disabled={!account.canSave || Boolean(deviceStatus)} onClick={() => {
-                  setSaveError("");
-                  try { account.saveDevice(draft.modelId); } catch (issue) { setSaveError(errorMessage(issue)); }
-                }}>Save device to account</button>
-              <button type="button" className={visibleStep === 3 ? "button primary" : "button secondary"}
-                disabled={!account.canSave} onClick={save}>Save repair to account</button>
-              <button type="button" className="button quiet" onClick={() => navigate("history")}>View saved devices in History</button>
-            </div>
-            <p className="hint" aria-live="polite">{deviceStatus || "Saved devices appear in History on your account."}</p>
-          </section>}
           {visibleStep === 0 && <Identification key={searchSeed.revision} initialQuery={searchSeed.value} onConfirm={confirmDevice}
             ranking={account ? undefined : data.ranking} />}
           {visibleStep === 1 && <RepairStage stage={fitStage} label="compatibility" stageProps={{
@@ -321,9 +315,29 @@ export function RepairWorkspace({ data, error, update, account, accountMenu }: {
             draft, change: changeDraft, onNext: () => goToStep(3),
           }} />}
           {visibleStep === 3 && <RepairStage stage={quoteStage} label="the quotation" stageProps={{
-            draft, change: changeDraft, onSave: account ? undefined : save, canSave: data.preferences.remember, result: quoteResult,
+            draft, change: changeDraft, onSave: save, canSave: account?.canSave ?? data.preferences.remember, result: quoteResult,
+            saveLabel: account ? "Save repair to account" : "Save repair job", account: Boolean(account),
+            saveStatus: account && jobId ? account.repairStatus(jobId) : message,
+            onSettings: () => navigate("settings"), onHistory: () => navigate("history"),
             onCalculate: result => setCalculation({ quote: draft.quote, quantity: draft.quantity, currency: draft.currency, result }),
           }} />}
+          {account && draft.modelId && (visibleStep === 1 || visibleStep === 2) && <div className="repair-save-options">
+            {visibleStep === 1 && <section className="account-save" aria-label="Save this device">
+              <div className="actions">
+                <button type="button" className="button secondary" disabled={!account.canSave || Boolean(deviceStatus)} onClick={() => {
+                  setSaveError("");
+                  try { account.saveDevice(draft.modelId); } catch (issue) { setSaveError(errorMessage(issue)); }
+                }}>Save device to account</button>
+                {deviceStatus && <button type="button" className="button quiet" onClick={() => navigate("history")}>View saved devices in History</button>}
+              </div>
+              <p className="hint" aria-live="polite">{deviceStatus || "Keep this device in History for future repairs."}</p>
+            </section>}
+            <details className="disclosure">
+              <summary>Save and finish later</summary>
+              <button type="button" className="button secondary" disabled={!account.canSave} onClick={save}>Save repair to account</button>
+              {jobId && <p role="status">{account.repairStatus(jobId)}</p>}
+            </details>
+          </div>}
         </>}
       </main>
     </div>
@@ -336,9 +350,10 @@ function AccountHistoryContent({ render, open, start }: {
   return render(open, start);
 }
 
-function Dashboard({ account, data, onStart, onOpen, onModule, heading, onHistory }: {
+function Dashboard({ account, experience, data, onStart, onOpen, onModule, heading, onHistory }: {
   data: WorkspaceData;
   account: boolean;
+  experience: AccountControls["experience"];
   onStart: (modelId?: string, query?: string, scan?: boolean) => void;
   onOpen: (job: SavedJob) => void;
   onModule: (module: ModuleId) => void;
@@ -350,21 +365,21 @@ function Dashboard({ account, data, onStart, onOpen, onModule, heading, onHistor
   return <>
     <section className="overview-hero">
       <div className="hero-copy">
-        <p className="eyebrow">Identify. Verify. Source. Repair.</p>
-        <h1 ref={heading} tabIndex={-1}>Repair <span>workspace</span></h1>
-        <p>Identify devices and parts, verify compatibility, draft enquiries and price repairs in one workspace.</p>
-        <span className="mode mobile-context"><span aria-hidden />Synthetic catalogue</span>
+        <h1 ref={heading} tabIndex={-1}>Repair workspace</h1>
+        <p>{experience === "Technician" ? "Look up a part, check its fit and prepare a repair estimate." :
+          experience === "Supplier" ? "Look up devices and compare replies you’ve recorded." :
+          "Start with your device model, a part number or a description of the problem."}</p>
       </div>
-      {/* A compressed SVG keeps the decorative illustration independent of the search controls. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="hero-circuit" src="/brand/circuit-workflow.svg" alt="" width={520} height={280} loading="lazy" decoding="async" fetchPriority="low" />
       <DashboardSearch onStart={onStart} />
-      <div className="examples"><span>Try:</span>{["Arcfield A14", "AX-T14-201", "Touchpad for Arcfield A14"].map(value =>
+      <div className="examples"><span>Try an example</span>{["Arcfield A14", "AX-T14-201", "Arcfield A14 touchpad stopped clicking"].map(value =>
         <button className="example" type="button" key={value} onClick={() => onStart(undefined, value)}>
           <Search size={14} aria-hidden />{value}</button>)}</div>
     </section>
-    <ModuleCards onOpen={onModule} />
-    <div className="overview-board">
+    <p className="demo-note">Demo catalogue · Synthetic devices, evidence and sample offers</p>
+    {data.recent.length === 0 && data.jobs.length === 0 ? <Panel title="Saved devices and repairs" icon={Bookmark}
+      description={account ? "Devices and repairs you save to this account appear in History." : "When local history is on, saved records appear in History on this browser."}>
+      <button className="button quiet" onClick={onHistory}>View history <ArrowRight size={16} aria-hidden /></button>
+    </Panel> : <div className="overview-board">
       <Panel title="Recent devices" icon={Laptop} description={account ? "Models saved to this account." : "Devices confirmed on this browser."}>
         {data.recent.length ? <ul className="item-list">{data.recent.map(id => <li key={id}>
           <strong>{describeModel(id)}</strong><button className="button secondary" onClick={() => onStart(id)}>Use device</button>
@@ -374,14 +389,18 @@ function Dashboard({ account, data, onStart, onOpen, onModule, heading, onHistor
         <JobList jobs={data.jobs.slice(0, 3)} onOpen={onOpen} />
         <button className="button quiet" onClick={onHistory}>View history <ArrowRight size={16} aria-hidden /></button>
       </Panel>
-      {!account && <Panel title="Activity" icon={Activity} description="Local workspace totals.">
+    </div>}
+    <details className="disclosure workspace-tools">
+      <summary>Explore PartLink tools{!account && " and local activity"}</summary>
+      <ModuleCards onOpen={onModule} />
+      {!account && <Panel title="Activity" description="Local workspace totals.">
         {data.preferences.remember ? <dl className="activity-stats">
           <div><dt>Confirmations</dt><dd>{Object.values(data.manufacturerCounts).reduce((sum, count) => sum + count, 0)}</dd></div>
           <div><dt>Saved jobs</dt><dd>{data.jobs.length}</dd></div>
           {frequent[0] && <div><dt>Most selected</dt><dd>{frequent[0].name}</dd></div>}
         </dl> : <Empty>Activity appears after you turn on local history.</Empty>}
       </Panel>}
-    </div>
+    </details>
   </>;
 }
 
@@ -395,13 +414,14 @@ function DashboardSearch({ onStart }: { onStart: (modelId?: string, query?: stri
     }}>
       <Search size={21} aria-hidden />
       <label className="sr-only" htmlFor="overview-lookup">Search the repair catalogue</label>
-      <input id="overview-lookup" name="lookup" placeholder="Model or part ID" required
+      <input id="overview-lookup" name="lookup" placeholder="Model, part or symptom…" required
         autoComplete="off" spellCheck={false} maxLength={320} />
-      <button className="icon-button tip" type="button" aria-label="Scan a device label" data-tooltip="Scan a label"
-        disabled={!canSearch} onClick={() => onStart(undefined, "", true)}><Camera size={20} aria-hidden /></button>
-      <button className="button primary search-submit" type="submit" aria-label="Search" disabled={!canSearch}><ArrowRight size={22} aria-hidden /></button>
+      <button className="button primary search-submit" type="submit" disabled={!canSearch}>Search</button>
     </form>
-    <button className="button primary new-job" disabled={!canSearch} onClick={() => onStart()}><Plus size={20} aria-hidden />New repair job</button>
+    <div className="actions">
+      <button className="button secondary" type="button" disabled={!canSearch} onClick={() => onStart(undefined, "", true)}><Camera size={18} aria-hidden />Scan a device label</button>
+      <button className="button quiet" type="button" disabled={!canSearch} onClick={() => onStart()}><Plus size={18} aria-hidden />New repair job</button>
+    </div>
   </div>;
 }
 

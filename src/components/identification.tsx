@@ -123,8 +123,8 @@ export function Identification({ initialQuery = "", onConfirm, ranking }: {
   }
 
   return <>
-    <div className="grid two identify-grid">
-      <Panel title="PartVision" icon={Focus} description="Type a model or part number, or describe the part you need.">
+    <div className="stack identify-grid">
+      <Panel title="Search for your device" icon={Focus} description="Describe what stopped working. PartLink can suggest a part category for you to review.">
         <form className="stack" onSubmit={event => {
           event.preventDefault();
           if (pending.current) {
@@ -139,69 +139,18 @@ export function Identification({ initialQuery = "", onConfirm, ranking }: {
               maxLength={320} required placeholder="e.g. Touchpad for Arcfield A14…"
               onChange={event => { setQuery(event.target.value); setCandidates(null); setScan(null); }} />
           </label>
-          <button className="button primary"><Search size={17} aria-hidden />Find matches</button>
+          <button className={image || candidates?.models.length === 1 ? "button secondary" : "button primary"}><Search size={17} aria-hidden />Find matches</button>
         </form>
-        <form className="stack divider" onSubmit={event => {
-          event.preventDefault();
-          if (manual) onConfirm(manual, candidates?.models.some(item => item.id === manual) ? candidates : undefined);
-        }}>
-          <label>Choose manually
-            <select required value={manual} onChange={event => setManual(event.target.value)}>
-              <option value="">Select a catalogue model</option>
-              {catalogue.models.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
-              <option value="uncatalogued">My device is outside the catalogue</option>
-            </select>
-          </label>
-          <button className="button secondary" disabled={!manual}>Confirm selection</button>
-        </form>
-      </Panel>
-      <Panel title="Browser-local OCR" icon={Camera} description="Crop to the model and part numbers. Keep serial numbers out of the crop.">
-        <div className="stack">
-          <label>Label image
-            <input id="label-image" className="file" type="file" accept="image/png,image/jpeg,image/webp" disabled={reading || scanning}
-              onChange={event => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-                if (file) void loadImage(() => file);
-              }} />
-          </label>
-          <button type="button" className="button secondary" onClick={() => void loadImage(exampleLabel)} disabled={reading || scanning}>
-            <Camera size={17} aria-hidden />Use a synthetic label
-          </button>
-          <p className="privacy-note"><ShieldCheck size={16} aria-hidden />PNG, JPEG or WebP up to 8 MB. The photo stays in this browser.</p>
-          {reading && <Feedback>Opening image…</Feedback>}
-          {image && <>
-            <canvas ref={preview} className="crop-preview" role="img" aria-label="Cropped label preview" />
-            <fieldset disabled={scanning} className="range-grid">
-              <legend>Trim image edges</legend>
-              {(["left", "top", "right", "bottom"] as const).map(side =>
-                <label key={side}><span><span className="capital">{side}</span> {margins[side]}%</span>
-                  <input type="range" aria-label={"Trim " + side} min="0" max="45" value={margins[side]}
-                    onChange={event => {
-                      setMargins(previous => ({ ...previous, [side]: Number(event.target.value) }));
-                      setCandidates(null);
-                      setScan(null);
-                    }} />
-                </label>)}
-            </fieldset>
-            <button className={scanning ? "button secondary" : "button primary"} onClick={() => {
-              if (scanning) {
-                cancelScan();
-                setStatus("Scan cancelled. Your crop is still here.");
-              } else void scanImage();
-            }}>{scanning ? "Cancel scan" : "Read cropped label"}</button>
-            {scanning && <Feedback>Reading the crop locally…</Feedback>}
-          </>}
-          {status && <Feedback>{status}</Feedback>}
-          {issue && <Feedback error>{issue}</Feedback>}
-        </div>
       </Panel>
     </div>
     {candidates && <Panel title="Candidate matches" icon={Laptop} description="Check the label and confirm the model before checking a part.">
       <div role="status" className="candidate-summary">
         <span className="sr-only">{candidates.models.length === 1 ? "One model matched." :
           candidates.models.length > 1 ? candidates.models.length + " models matched." : "No matching models."}</span>
-        {scan && <p>First-pass OCR score {Math.round(scan.confidence)} / 100 · {scan.elapsedMs} ms. {scan.passes === 2 && "An enhanced crop was also checked. "}Verify the printed identifiers.</p>}
+        {scan && <details className="disclosure">
+          <summary>How the label was read</summary>
+          <p>First-pass OCR score {Math.round(scan.confidence)} / 100 · {scan.elapsedMs} ms. {scan.passes === 2 && "An enhanced crop was also checked. "}Verify the printed identifiers.</p>
+        </details>}
         {candidates.ambiguous && <p>Several identifiers matched. Choose the one you can verify.</p>}
         {candidates.inferredCategory && <p>The request suggests a {candidates.inferredCategory}. Confirm the device and review the component before checking fit.</p>}
         {!candidates.ambiguous && candidates.needsReview && <p>This suggestion needs a check against the printed label.</p>}
@@ -214,9 +163,67 @@ export function Identification({ initialQuery = "", onConfirm, ranking }: {
             candidate.strength === "ocr-correction" ? "Possible OCR correction · verify label" :
               candidate.strength === "short-token" ? "Short identifier · verify label" : "Part reference · verify model"}</small>
             {candidate.learned && <small>{candidate.learned === "correction" ? "Ranked using your confirmed correction" : "Ranked using your manufacturer preference"}</small>}</span>
-          <button className="button secondary" onClick={() => onConfirm(candidate.id, candidates)}>Confirm {candidate.label}</button>
+          <button className={candidates.models.length === 1 ? "button primary" : "button secondary"}
+            onClick={() => onConfirm(candidate.id, candidates)}>Confirm {candidate.label}</button>
         </li>)}
       </ul> : <Empty>No model matched the demo catalogue. Try a full identifier or choose a device manually.</Empty>}
     </Panel>}
+    <details className="disclosure"><summary>Choose a model from the list</summary>
+      <form className="stack" onSubmit={event => {
+        event.preventDefault();
+        if (manual) onConfirm(manual, candidates?.models.some(item => item.id === manual) ? candidates : undefined);
+      }}>
+        <label>Choose manually
+          <select required value={manual} onChange={event => setManual(event.target.value)}>
+            <option value="">Select a catalogue model</option>
+            {catalogue.models.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
+            <option value="uncatalogued">My device is outside the catalogue</option>
+          </select>
+        </label>
+        <button className="button secondary" disabled={!manual}>Confirm selection</button>
+      </form>
+    </details>
+    <details className="disclosure"><summary>Scan a device label</summary>
+    <Panel title="Read a label photo" icon={Camera} description="Crop around the model or part number and leave out the serial number.">
+      <div className="stack">
+        <label>Label image
+          <input id="label-image" className="file" type="file" accept="image/png,image/jpeg,image/webp" disabled={reading || scanning}
+            onChange={event => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void loadImage(() => file);
+            }} />
+        </label>
+        <button type="button" className="button secondary" onClick={() => void loadImage(exampleLabel)} disabled={reading || scanning}>
+          <Camera size={17} aria-hidden />Use a synthetic label
+        </button>
+        <p className="privacy-note"><ShieldCheck size={16} aria-hidden />PNG, JPEG or WebP up to 8 MB. The photo stays in this browser.</p>
+        {reading && <Feedback>Opening image…</Feedback>}
+        {image && <>
+          <canvas ref={preview} className="crop-preview" role="img" aria-label="Cropped label preview" />
+          <fieldset disabled={scanning} className="range-grid">
+            <legend>Trim image edges</legend>
+            {(["left", "top", "right", "bottom"] as const).map(side =>
+              <label key={side}><span><span className="capital">{side}</span> {margins[side]}%</span>
+                <input type="range" aria-label={"Trim " + side} min="0" max="45" value={margins[side]}
+                  onChange={event => {
+                    setMargins(previous => ({ ...previous, [side]: Number(event.target.value) }));
+                    setCandidates(null);
+                    setScan(null);
+                  }} />
+              </label>)}
+          </fieldset>
+            <button className={scanning || candidates?.models.length === 1 ? "button secondary" : "button primary"} onClick={() => {
+            if (scanning) {
+              cancelScan();
+              setStatus("Scan cancelled. Your crop is still here.");
+            } else void scanImage();
+          }}>{scanning ? "Cancel scan" : "Read cropped label"}</button>
+          {scanning && <Feedback>Reading the crop locally…</Feedback>}
+        </>}
+        {status && <Feedback>{status}</Feedback>}
+        {issue && <Feedback error>{issue}</Feedback>}
+      </div>
+    </Panel></details>
   </>;
 }

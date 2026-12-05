@@ -1,3 +1,4 @@
+import { openDisclosure } from "./disclosures";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
@@ -44,6 +45,7 @@ test("guest takes OCR through evidence, ranked offers, quotation, and saved repa
   await page.getByLabel("Remember repair history on this device").check();
   await page.getByRole("button", { name: "Save preferences", exact: true }).click();
   await page.getByRole("button", { name: "Repair job", exact: true }).click();
+  await openDisclosure(page, "Scan a device label");
   await page.getByRole("button", { name: "Use a synthetic label" }).click();
   await page.getByRole("button", { name: "Read cropped label" }).click();
   const candidate = page.getByRole("button", { name: firstModel, exact: true });
@@ -53,16 +55,17 @@ test("guest takes OCR through evidence, ranked offers, quotation, and saved repa
   await expect(page.getByText(/Label suggestions: AX-T14-201/)).toBeVisible();
   await page.getByLabel("Candidate part").selectOption("demo-t201");
   await page.getByRole("button", { name: "Check compatibility", exact: true }).click();
-  await expect(page.getByText("Conditional compatibility", { exact: true })).toBeVisible();
+  await expect(page.getByText("Check a few details first", { exact: true })).toBeVisible();
   await page.getByLabel("Touchpad connector").selectOption("narrow");
   await page.getByRole("button", { name: "Check compatibility", exact: true }).click();
-  await expect(page.getByText("Documented mismatch", { exact: true })).toBeVisible();
+  await expect(page.getByText("Does not fit", { exact: true })).toBeVisible();
   await page.getByLabel("Touchpad connector").selectOption("wide");
   await page.getByRole("button", { name: "Check compatibility", exact: true }).click();
-  await expect(page.getByText("Documented compatible", { exact: true })).toBeVisible();
+  await expect(page.getByText("Fits the selected configuration", { exact: true })).toBeVisible();
   await page.getByText("View evidence references").click();
   await expect(page.getByText(/evidence requires wide · entered wide/)).toBeVisible();
   await page.getByRole("button", { name: "Continue to supplier enquiry" }).click();
+  await openDisclosure(page, "Write a message to a supplier");
   await page.getByRole("button", { name: "Generate enquiry" }).click();
   await expect(page.getByLabel("Editable enquiry")).toHaveValue(/SIMULATED PARTLINK ENQUIRY[\s\S]+AX-T14-201/);
 
@@ -70,9 +73,11 @@ test("guest takes OCR through evidence, ranked offers, quotation, and saved repa
     { supplier: "Training sample with wrong connector", cost: "10000", part: "demo-t202" },
     { supplier: "Training sample with matched label", cost: "85000", part: "demo-t201" },
   ]) {
+    await openDisclosure(page, "Record a supplier reply");
     await page.getByLabel("Supplier label").fill(supplier);
     await page.getByLabel("Price per part").fill(cost);
     await page.getByLabel("Transport for order").fill("5000");
+    await openDisclosure(page, "Part evidence, condition and availability");
     await page.getByLabel("Reported condition").selectOption("refurbished");
     await page.getByLabel("Reported availability").selectOption("reported");
     await page.getByLabel("Offered fixture part").selectOption(part);

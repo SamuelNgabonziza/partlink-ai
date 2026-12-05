@@ -4,9 +4,9 @@ import type { LucideIcon } from "lucide-react";
 export function Panel({ title, description, icon: Icon, className, children }: {
   title: string; description?: string; icon?: LucideIcon; className?: string; children: ReactNode;
 }) {
-  return <section className={className ? "panel " + className : "panel"}>
+  return <section aria-label={title} className={className ? "panel " + className : "panel"}>
     <div className="panel-head">{Icon && <span className="panel-icon"><Icon size={19} aria-hidden /></span>}
-      <div><h3>{title}</h3>{description && <p>{description}</p>}</div></div>
+      <div><h2>{title}</h2>{description && <p>{description}</p>}</div></div>
     {children}
   </section>;
 }

@@ -1,4 +1,5 @@
 import { mkdir, writeFile } from "node:fs/promises";
+import { openDisclosure } from "./disclosures";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
@@ -52,14 +53,17 @@ test("browser-local OCR benchmark with ten self-generated labels", async ({ page
   const observations = [];
   for (const sample of samples) {
     const buffer = await renderLabel(page, sample);
+    await openDisclosure(page, "Scan a device label");
     await page.getByLabel("Label image").setInputFiles({ name: sample.name + ".png", mimeType: "image/png", buffer });
     await expect(page.getByRole("img", { name: "Cropped label preview" })).toBeVisible();
     if (sample.name === "clean") await page.getByRole("slider", { name: "Trim left" }).press("ArrowRight");
     const started = Date.now();
     await page.getByRole("button", { name: "Read cropped label" }).click();
     const scanSummary = page.getByText(/OCR score \d+ \/ 100/);
+    const diagnostics = page.locator("summary").filter({ hasText: "How the label was read" });
     const failed = page.getByRole("alert").filter({ hasText: "Label reading did not finish" });
-    await expect(scanSummary.or(failed)).toBeVisible({ timeout: 36_000 });
+    await expect(diagnostics.or(failed)).toBeVisible({ timeout: 36_000 });
+    if (await diagnostics.count()) await openDisclosure(page, "How the label was read");
     const summary = await scanSummary.count() ? await scanSummary.innerText() : "";
     const matches = await page.getByRole("button", { name: /^Confirm (Arcfield|Northwind)/ }).allTextContents();
     const directMatches = await page.getByRole("listitem").filter({
@@ -105,6 +109,7 @@ test("browser-local OCR benchmark with ten self-generated labels", async ({ page
   expect(observations[0]).toMatchObject({ models: ["Arcfield A14"], parts: ["AX-T14-201"], failure: null });
   expect(observations.find(item => item.sample === "unsupported")?.models).toEqual([]);
   expect(observations.find(item => item.sample === "blank")?.models).toEqual([]);
+  await openDisclosure(page, "Choose a model from the list");
   await expect(page.getByLabel("Choose manually")).toBeEnabled();
 });
 
@@ -140,7 +145,7 @@ test("typed symptom matching suggests a category without fetching models or infe
   await expect(page.getByRole("combobox", { name: "Component", exact: true })).toHaveValue("touchpad-assembly");
   await expect(page.getByLabel("Candidate part")).toHaveValue("");
   await page.getByRole("button", { name: "Check compatibility", exact: true }).click();
-  await expect(page.getByText("Insufficient information", { exact: true })).toBeVisible();
+  await expect(page.getByText("Not enough evidence to confirm fit", { exact: true })).toBeVisible();
   expect(unwantedRequests).toEqual([]);
 });
 

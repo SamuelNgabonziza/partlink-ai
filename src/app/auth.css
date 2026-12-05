@@ -27,6 +27,7 @@
 .auth-message { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); overflow-wrap: anywhere; }
 .auth-error { border-color: var(--control); margin: 0; }
 .auth-header-actions { align-items: center; }
+.account-email { overflow-wrap: anywhere; }
 .account-workspace { margin-top: 14px; }
 .auth-appearance { position: relative; }
 .auth-appearance summary { cursor: pointer; font-weight: 600; min-height: 28px; }
@@ -37,6 +38,8 @@
 .auth-skip { position: absolute; z-index: 2; top: 12px; left: 16px; padding: 8px; color: var(--ink); background: var(--surface); transform: translateY(-200%); }
 .auth-skip:focus { transform: none; }
 @media (max-width: 690px) {
+  .auth-header { flex-wrap: wrap; }
+  .auth-header-actions { min-width: 0; max-width: 100%; margin-inline-start: auto; }
   .auth-main { max-width: 500px; grid-template-columns: minmax(0, 1fr); align-content: start; padding-top: 8px; }
   .auth-story { display: none; }
   .auth-card { border-radius: 14px; }

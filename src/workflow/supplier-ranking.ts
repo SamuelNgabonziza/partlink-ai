@@ -2,18 +2,24 @@ import { catalogue, evaluateDemoFit } from "./repair.ts";
 import type { RepairDraft } from "./repair-draft.ts";
 import { landedCost, parseQuantity, unknownOfferDetails } from "./quotation.ts";
 import type { Offer } from "./quotation.ts";
+import { offerPreference } from "./part-adapt.ts";
+import type { RankingPreferences } from "./part-adapt.ts";
 
 const evidenceOrder = { "label-reviewed": 2, stated: 1, none: 0 };
 const availabilityOrder = { reported: 2, unknown: 1, unavailable: 0 };
 const conditionOrder = { new: 4, refurbished: 3, used: 2, unknown: 1, "for-parts": 0 };
 
-export function rankSupplierOffers(draft: RepairDraft) {
+export function rankSupplierOffers(draft: RepairDraft, ranking?: RankingPreferences) {
   const currentFit = evaluateDemoFit(draft).verdict;
-  const rows = draft.offers.map(offer => assessOffer(offer, draft, currentFit));
+  const rows = draft.offers.map(offer => {
+    const row = assessOffer(offer, draft, currentFit);
+    return { ...row, preference: offerPreference(row.usable ? ranking : undefined, { ...row.offer, total: row.total, condition: row.details.condition }) };
+  });
   return ([false, true] as const).flatMap(simulated => {
     const entries = rows.filter(row => row.offer.simulated === simulated).sort((a, b) =>
       b.tier - a.tier || availabilityOrder[b.details.availability] - availabilityOrder[a.details.availability] ||
       evidenceOrder[b.details.evidence] - evidenceOrder[a.details.evidence] ||
+      b.preference.score - a.preference.score ||
       conditionOrder[b.details.condition] - conditionOrder[a.details.condition] ||
       (a.total ?? Infinity) - (b.total ?? Infinity));
     return entries.length ? [{ simulated, entries: entries.map((row, index) => ({ ...row,

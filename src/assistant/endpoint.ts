@@ -18,7 +18,7 @@ export function within<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 
 export async function readAssistantBody(request: Request, signal: AbortSignal) {
   const parsed = await readBoundedJson(request, signal, maxAssistantBytes);
-  if (!boundedFields(parsed)) throw new EndpointError(422, "Use at most 18 configuration details and 24 confirmed preferences.");
+  if (!boundedFields(parsed)) throw new EndpointError(422, "Use at most 18 configuration details and 24 entries per personalization list.");
   return parsed;
 }
 
@@ -50,8 +50,10 @@ function boundedFields(value: unknown) {
     typeof input === "object" && input !== null && !Array.isArray(input) ? input as Record<string, unknown> : undefined;
   const body = record(value);
   const configuration = record(body?.configuration);
-  const corrections = record(record(body?.ranking)?.corrections);
-  return (!configuration || Object.keys(configuration).length <= 18) && (!corrections || Object.keys(corrections).length <= 24);
+  const ranking = record(body?.ranking);
+  const corrections = record(ranking?.corrections);
+  return (!configuration || Object.keys(configuration).length <= 18) && (!corrections || Object.keys(corrections).length <= 24) &&
+    (!Array.isArray(ranking?.feedback) || ranking.feedback.length <= 24);
 }
 
 export function expectedOrigin() {

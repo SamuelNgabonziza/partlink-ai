@@ -5,6 +5,8 @@ import { Calculator, ClipboardList, Scale } from "lucide-react";
 import { calculateQuote, formatMoney, parseMoney, parseQuantity } from "../workflow/quotation.ts";
 import type { QuoteInput } from "../workflow/quotation.ts";
 import type { RepairDraft } from "../workflow/repair.ts";
+import { evaluateDemoFit } from "../workflow/repair.ts";
+import type { RankingPreferences } from "../workflow/part-adapt.ts";
 import { rankSupplierOffers } from "../workflow/supplier-ranking.ts";
 import { Empty, Feedback, Panel, errorMessage } from "./ui";
 
@@ -17,15 +19,17 @@ const fields: { key: keyof QuoteInput; label: string }[] = [
   { key: "labourCharge", label: "Customer labour charge" },
 ];
 
-export function QuotePanel({ draft, change, onSave, canSave, result, onCalculate, saveLabel, saveStatus, account, onSettings, onHistory }: {
+export function QuotePanel({ draft, change, onSave, canSave, result, onCalculate, saveLabel, saveStatus, account, onSettings, onHistory,
+  ranking, onComplete, feedbackStatus }: {
   draft: RepairDraft; change: (patch: Partial<RepairDraft>) => void; onSave?: () => void; canSave?: boolean;
   result: ReturnType<typeof calculateQuote> | null; onCalculate: (result: ReturnType<typeof calculateQuote>) => void;
   saveLabel?: string; saveStatus?: string; account?: boolean; onSettings?: () => void; onHistory?: () => void;
+  ranking?: RankingPreferences | undefined; onComplete?: (() => void) | undefined; feedbackStatus?: string | undefined;
 }) {
   const [error, setError] = useState<{ message: string; field?: keyof QuoteInput } | null>(null);
   const money = (amount: number) => formatMoney(amount, draft.currency);
   const selected = draft.offers.find(offer => offer.id === draft.selectedOfferId);
-  const groups = rankSupplierOffers(draft);
+  const groups = rankSupplierOffers(draft, ranking);
   return <>
     {selected && <p className="quote-selection">Selected offer <strong>{selected.supplier}</strong></p>}
     {groups.length > 0 && <details className="disclosure">
@@ -33,10 +37,11 @@ export function QuotePanel({ draft, change, onSave, canSave, result, onCalculate
     <Panel title="Recorded offers" icon={Scale} description="Totals include transport. Availability comes from the replies you entered.">
       {groups.map(({ simulated, entries }) => <section key={String(simulated)} className="stack">
         <h3>{simulated ? "Simulated offers" : "Recorded replies · unverified"}</h3>
-        <ul className="item-list offer-cards">{entries.map(({ offer, total, reason, usable, recommended }) => <li key={offer.id}>
+        <ul className="item-list offer-cards">{entries.map(({ offer, total, reason, usable, recommended, preference }) => <li key={offer.id}>
             <span><strong>{offer.supplier}</strong><small>{offer.simulated ? "Simulated offer" : "User-entered · unverified"} · {
               total === null ? "Invalid quantity or amount" : formatMoney(total, offer.currency) + " landed"
-            }</small><small>{recommended ? "Recommended training offer · " : ""}{reason}</small></span>
+            }</small><small>{recommended ? "Recommended training offer · " : ""}{reason}</small>
+            {preference.reason && <small>{preference.reason}</small>}</span>
             <button className="button secondary" disabled={!usable} aria-pressed={selected?.id === offer.id}
               onClick={() => {
                 setError(null);
@@ -96,5 +101,11 @@ export function QuotePanel({ draft, change, onSave, canSave, result, onCalculate
         {saveStatus && <button type="button" className="button quiet" onClick={onHistory}>View History</button>}
       </Panel>
     </div>
+    {onComplete && draft.partId && evaluateDemoFit(draft).verdict === "documented-compatible" &&
+      <details className="disclosure"><summary>Record a repair outcome</summary><div className="stack">
+        <p className="hint">Confirm this only after you have completed the repair and verified that it works.</p>
+        <button type="button" className="button secondary" onClick={onComplete}>Confirm repair works</button>
+        {feedbackStatus && <p role="status">{feedbackStatus}</p>}
+      </div></details>}
   </>;
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { feedbackKinds, preferredConditions } from "../workflow/part-adapt.ts";
 
 export const tasks = ["understand", "identify", "catalogue", "compatibility", "alternatives", "clarify", "offers", "estimate"] as const;
 export const taskSchema = z.enum(tasks);
@@ -8,7 +9,11 @@ const recordId = z.guid();
 const observation = z.record(z.string().regex(/^[a-z][a-z0-9-]{0,49}$/), z.string().trim().min(1).max(100))
   .refine(value => Object.keys(value).length <= 18, "Include at most 18 observations.");
 const ranking = z.object({ enabled: z.literal(true), preferredManufacturerId: z.string().max(100),
-  corrections: z.record(z.string().max(420), id).refine(value => Object.keys(value).length <= 24) }).strict();
+  corrections: z.record(z.string().max(420), id).refine(value => Object.keys(value).length <= 24),
+  feedback: z.array(z.object({ kind: z.enum(feedbackKinds), id, model: id.optional() }).strict()).max(24).optional(),
+  supplierId: recordId.optional(), condition: z.enum(preferredConditions).optional(),
+  budget: z.object({ currency: z.enum(["UGX", "USD", "KES"]), minor: z.number().int().min(1).max(1_000_000_000) }).strict().optional(),
+}).strict();
 
 export const estimateInput = z.object({ currency: z.enum(["UGX", "USD", "KES"]), quantity: z.string().max(3),
   unitCost: z.string().max(18), transport: z.string().max(18), additional: z.string().max(18).optional(),
@@ -30,7 +35,7 @@ export const identificationOutput = z.object({ category: categorySchema.nullable
 
 export const discoveryOutput = z.object({ rows: z.array(z.object({ label: z.string(), model: z.string(),
   partId: id.optional(), modelId: id.optional(), privatePartId: recordId.optional(),
-  source: z.enum(["synthetic", "private"]) }).strict()).max(12), privateAvailable: z.boolean() }).strict();
+  source: z.enum(["synthetic", "private"]), personalization: z.string().optional() }).strict()).max(12), privateAvailable: z.boolean() }).strict();
 
 const verdict = z.enum(["documented-compatible", "conditional-compatibility", "documented-mismatch",
   "insufficient-information", "conflicting-evidence", "unsupported-device"]);
@@ -39,15 +44,15 @@ export const compatibilityOutput = z.object({ verdict, explanation: z.string(), 
   part: z.string().optional(), missing: z.array(z.string()).max(18), matching: z.array(z.string()).max(18),
   conflicting: z.array(z.string()).max(18), evidence: z.array(evidence).max(18) }).strict();
 export const clarificationOutput = z.object({ question: z.object({ field: id, label: z.string(), options: z.array(z.string()).min(1).max(30),
-  reason: z.string() }).strict().nullable() }).strict();
+  reason: z.string(), personalization: z.string().optional() }).strict().nullable() }).strict();
 export const alternativesOutput = z.object({ rows: z.array(z.object({ partId: id, label: z.string(), verdict,
-  reason: z.string(), evidence: z.array(evidence).max(18) }).strict()).max(10), provenance: compatibilityOutput.shape.provenance }).strict();
+  reason: z.string(), evidence: z.array(evidence).max(18), personalization: z.string().optional() }).strict()).max(10), provenance: compatibilityOutput.shape.provenance }).strict();
 export const offersOutput = z.object({ access: z.enum(["guest", "unavailable", "available"]), requests: z.array(z.object({
   id: recordId, model: z.string(), status: z.string(), training: z.boolean(),
 }).strict()).max(12), request: recordId.optional(), training: z.boolean().optional(),
   rows: z.array(z.object({ supplier: z.string(), part: z.string(), landedMinor: z.number().int().nonnegative(),
     currency: z.enum(["UGX", "USD", "KES"]), availability: z.string(), condition: z.string(), eligibility: z.enum(["eligible", "unavailable", "selected"]),
-    fit: verdict.nullable(), deliveryDays: z.number().int().nonnegative().nullable() }).strict()).max(12) }).strict();
+    fit: verdict.nullable(), deliveryDays: z.number().int().nonnegative().nullable(), personalization: z.string().optional() }).strict()).max(12) }).strict();
 export const estimateOutput = z.object({ currency: z.enum(["UGX", "USD", "KES"]), quantity: z.number().int().min(1).max(999),
   sourcingMinor: z.number().int().nonnegative(), costMinor: z.number().int().nonnegative(), revenueMinor: z.number().int().nonnegative(),
   profitMinor: z.number().int(), margin: z.number().nullable(), basis: z.enum(["entered", "accepted-offer"]) }).strict();

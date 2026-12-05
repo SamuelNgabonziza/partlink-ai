@@ -6,9 +6,9 @@ import { createPartGraph, nextStep } from "../compatibility/part-graph.ts";
 import { catalogue } from "../workflow/demo-catalogue.ts";
 import { demoEvidenceDate } from "../workflow/repair.ts";
 import { identifyCandidates } from "../workflow/identification.ts";
-import { readRanking } from "../workflow/part-adapt.ts";
+import { orderPersonalOffers, partSignal, readRanking, rerankTies } from "../workflow/part-adapt.ts";
 import { calculateQuote, isCurrency, parseQuantity } from "../workflow/quotation.ts";
-import { quoteFromReply, rankSourcingOffers } from "../workflow/reverse-sourcing.ts";
+import { offerRankingContext, quoteFromReply, rankSourcingOffers } from "../workflow/reverse-sourcing.ts";
 import type { ComponentRequest, SupplierReply } from "../workflow/reverse-sourcing.ts";
 import { sourcingDraftLink } from "../workflow/sourcing-link.ts";
 import type { AssistantAction } from "./contracts.ts";
@@ -55,8 +55,9 @@ export function understandRepair(input: AssistantInput) {
 export function identifyDevice(input: AssistantInput) {
   const found = identify(input);
   return { category: found.category, needsReview: found.needsReview || found.ambiguous,
-    models: found.models.slice(0, 8).map(item => ({ id: item.id, label: item.label, detail: item.learned ? "Ranked using your opt-in preferences" : "Confirm the printed model" })),
-    parts: found.parts.slice(0, 8).map(item => ({ id: item.id, label: item.partNumber, detail: item.name })) };
+    models: found.models.slice(0, 8).map(item => ({ id: item.id, label: item.label, detail: item.learned === "correction" ? "Ranked using your confirmed correction" :
+      item.learned === "confirmed" ? "Previously confirmed device" : item.learned === "preference" ? "Matches your manufacturer preference" : "Confirm the printed model" })),
+    parts: found.partMatches.slice(0, 8).map(({ part, personalization }) => ({ id: part.id, label: part.partNumber, detail: personalization.reason || part.name })) };
 }
 
 export async function discoverCatalogue(input: AssistantInput, session: AssistantSession) {
@@ -68,9 +69,14 @@ export async function discoverCatalogue(input: AssistantInput, session: Assistan
     const modelId = catalogue.variants.find(variant => variant.id === assertion.variantId)?.modelId;
     if (modelId && models.has(modelId)) partModels.set(assertion.partId, modelId);
   }
-  const publicRows = catalogue.parts.filter(part => found.parts.includes(part) || partModels.has(part.id)).slice(0, 6)
-    .map(part => ({ label: part.partNumber, model: catalogue.models.find(item => item.id === partModels.get(part.id))?.name ?? "Confirm device model",
-      partId: part.id, modelId: partModels.get(part.id), source: "synthetic" as const }));
+  const personal = readRanking(catalogue, input.ranking);
+  const matches = new Set(found.parts.map(part => part.id));
+  const candidates = catalogue.parts.filter(part => matches.has(part.id) || partModels.has(part.id))
+    .map(part => ({ part, relevance: String(matches.has(part.id)), signal: partSignal(personal, model?.id ?? partModels.get(part.id), part.id) }));
+  const ranked = candidates.some(row => row.signal.score) ? rerankTies(candidates, row => row.relevance, row => row.signal.score) : candidates;
+  const publicRows = ranked.slice(0, 6)
+    .map(({ part, signal }) => ({ label: part.partNumber, model: catalogue.models.find(item => item.id === partModels.get(part.id))?.name ?? "Confirm device model",
+      partId: part.id, modelId: partModels.get(part.id), source: "synthetic" as const, personalization: signal.reason || undefined }));
   const privateRows = session.account ? await session.account.search(input.message, session.signal) : [];
   return { privateAvailable: Boolean(session.account), rows: [...privateRows.slice(0, 6).map(row => ({
     label: row.partNumber, model: row.model, privatePartId: row.id, source: "private" as const,
@@ -97,8 +103,12 @@ async function check(input: AssistantInput, session: AssistantSession) {
   }
   const part = catalogue.parts.find(item => item.id === input.partId);
   if (!input.modelId || !part) return null;
+  const ranking = readRanking(catalogue, input.ranking);
   return { assessment: graphFor(demo).assess({ modelId: input.modelId, partId: part.id,
-    configuration: input.configuration ?? {} }, part.componentId), part: part.partNumber, provenance: "synthetic" as const };
+    configuration: input.configuration ?? {} }, part.componentId, [], {
+    part: id => partSignal(ranking, input.modelId, id).score,
+    question: id => Boolean(ranking.feedback?.some(row => row.kind === "question" && row.id === id && row.model === input.modelId)),
+  }), part: part.partNumber, provenance: "synthetic" as const };
 }
 
 function references(fit: Fit["decision"], synthetic: boolean) {
@@ -122,9 +132,11 @@ export async function explainCompatibility(input: AssistantInput, session: Assis
 export async function findAlternatives(input: AssistantInput, session: AssistantSession) {
   const result = await check(input, session);
   if (!result) return { rows: [], provenance: "unavailable" as const };
+  const ranking = readRanking(catalogue, input.ranking);
   return { provenance: result.provenance, rows: result.assessment.alternatives.slice(0, 10).map(({ part, fit }) => ({
     partId: part.id, label: part.partNumber, verdict: fit.verdict, reason: nextStep[fit.verdict],
     evidence: references(fit, result.provenance === "synthetic"),
+    personalization: !input.privatePartId ? partSignal(ranking, input.modelId, part.id).reason || undefined : undefined,
   })) };
 }
 
@@ -132,7 +144,8 @@ export async function nextClarification(input: AssistantInput, session: Assistan
   const question = (await check(input, session))?.assessment.question;
   if (!question) return { question: null };
   return { question: { field: question.field.id, label: question.field.label, options: [...question.field.values].slice(0, 30),
-    reason: question.distinguishes ? "This detail helps distinguish the remaining reviewed candidates." : "The reviewed evidence depends on this detail." } };
+    reason: question.distinguishes ? "This detail helps distinguish the remaining reviewed candidates." : "The reviewed evidence depends on this detail.",
+    personalization: question.personalized ? "Previously answered for this model" : undefined } };
 }
 
 export async function compareOffers(input: AssistantInput, session: AssistantSession) {
@@ -142,11 +155,14 @@ export async function compareOffers(input: AssistantInput, session: AssistantSes
     requests: (await session.account.requests(session.signal)).slice(0, 12).map(row => ({ id: row.id, model: row.device_model, status: row.status, training: row.training })) };
   const result = await session.account.request(input.requestId, session.signal);
   if (!result) return { access: "unavailable" as const, ...none };
-  const rows = rankSourcingOffers(result.request, result.offers, result.reviewed).slice(0, 12).flatMap(row => !isCurrency(row.offer.currency) ? [] : [{
+  const baseline = rankSourcingOffers(result.request, result.offers, result.reviewed);
+  const rows = orderPersonalOffers(baseline.map(offerRankingContext), readRanking(catalogue, input.ranking)).slice(0, 12)
+    .map(({ index, preference }) => ({ row: baseline[index]!, preference })).flatMap(({ row, preference }) => !isCurrency(row.offer.currency) ? [] : [{
     supplier: row.offer.supplier_label ?? "Supplier", part: row.offer.offered_part ?? "Unspecified part", landedMinor: row.total,
     currency: row.offer.currency, availability: row.offer.availability, condition: row.offer.condition,
     eligibility: row.canQuote ? "selected" as const : row.canChoose ? "eligible" as const : "unavailable" as const,
     fit: row.fit?.decision.verdict ?? null, deliveryDays: row.offer.delivery_days,
+    personalization: preference.reason || undefined,
   }]);
   return { access: "available" as const, request: result.request.id, training: result.request.training, requests: [], rows };
 }

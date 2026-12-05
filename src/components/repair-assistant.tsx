@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowRight, Calculator, Compass, RotateCcw, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AssistantInput, AssistantResult, Task } from "../assistant/contracts";
-import { readWorkspace } from "../workflow/storage";
+import { readBrowserRanking } from "./use-part-adapt";
 import { formatMoney } from "../workflow/quotation";
 import type { Currency } from "../workflow/quotation";
 import { Feedback, Panel } from "./ui";
@@ -39,7 +39,7 @@ export function RepairAssistant({ owner }: { owner: string | undefined }) {
     setError("");
     setPending(true);
     try {
-      const preferences = useRanking ? readWorkspace(localStorage).ranking : undefined;
+      const preferences = useRanking ? readBrowserRanking(owner) : undefined;
       const ranking = preferences?.enabled ? { ...preferences, enabled: true as const } : undefined;
       const response = await fetch("/api/assistant", { method: "POST", signal: controller.signal,
         headers: { "Content-Type": "application/json", ...(owner ? { "X-PartLink-Account": owner } : {}) },
@@ -93,7 +93,7 @@ export function RepairAssistant({ owner }: { owner: string | undefined }) {
         </div>
         <details className="disclosure"><summary>Personalization</summary>
           <label className="check"><input type="checkbox" checked={useRanking} onChange={event => setUseRanking(event.target.checked)} />Use my enabled PartAdapt preferences from this browser</label>
-          <p className="hint">This shares the selected manufacturer and confirmed ranking choices for the query. Change or reset them in workspace settings.</p>
+          <p className="hint">This sends the enabled preferences and confirmed feedback for the current workspace to PartLink for this request. Change or reset them in workspace settings.</p>
         </details>
       </form>
     </Panel>
@@ -115,6 +115,7 @@ export function RepairAssistant({ owner }: { owner: string | undefined }) {
           </div>}
           {result.discovery && <div className="assistant-grid">{result.discovery.rows.map(row => <div className="assistant-card" key={row.privatePartId ?? row.partId}>
             <strong>{row.label}</strong><p>{row.model} · {row.source === "synthetic" ? "Synthetic example" : "Private catalogue"}</p>
+            {row.personalization && <p className="hint">{row.personalization}</p>}
             <button className="button secondary" disabled={pending} onClick={() => selectPart(row)}>Check {row.label}</button>
           </div>)}</div>}
           {assessment && <div className="stack">
@@ -127,12 +128,13 @@ export function RepairAssistant({ owner }: { owner: string | undefined }) {
           </div>}
           {question && <section className="assistant-card assistant-question" aria-label="Configuration question">
             <h3>{question.label}</h3><p>{question.reason}</p>
+            {question.personalization && <p className="hint">{question.personalization}</p>}
             <div className="actions">{question.options.map(value => <button type="button" className="button secondary" key={value} disabled={pending}
               onClick={() => void ask("compatibility", { ...selection, configuration: { ...selection.configuration, [question.field]: value } })}>{value}</button>)}</div>
           </section>}
           {result.alternatives && <div className="assistant-grid">{result.alternatives.rows.map(row => <div className="assistant-card" key={row.partId}>
             <strong>{row.label}</strong><p>{pretty(row.verdict)}{result.alternatives?.provenance === "synthetic" && " · Synthetic evidence"}</p>
-            <p>{row.reason}</p><Evidence records={row.evidence} />
+            <p>{row.reason}</p>{row.personalization && <p className="hint">{row.personalization}</p>}<Evidence records={row.evidence} />
             {result.alternatives?.provenance === "synthetic" && !selection.privatePartId && <button className="button secondary" disabled={pending}
               onClick={() => selectPart({ label: row.label, partId: row.partId })}>Check {row.label}</button>}
           </div>)}</div>}
@@ -142,6 +144,7 @@ export function RepairAssistant({ owner }: { owner: string | undefined }) {
             {result.offers.rows.map((row, i) => <div className="assistant-card" key={row.supplier + i}><strong>{row.supplier}</strong>
               <p>{row.part} · {formatMoney(row.landedMinor, row.currency)} landed</p><p>{pretty(row.eligibility)} · {row.fit ? pretty(row.fit) : "Verify fit"}</p>
               <p>{pretty(row.availability)} · {pretty(row.condition)}{row.deliveryDays !== null && " · " + row.deliveryDays + " delivery days"}</p>
+              {row.personalization && <p className="hint">{row.personalization}</p>}
               {result.offers?.training && <p className="hint">Synthetic offer</p>}
               {row.eligibility === "selected" && <button className="button secondary" disabled={pending} onClick={() => void ask("estimate")}>Calculate from accepted offer</button>}
             </div>)}

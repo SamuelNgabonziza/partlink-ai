@@ -9,6 +9,7 @@ import { Panel } from "../../../components/ui";
 import { SourcingForm } from "../../../components/sourcing-form";
 import { SourcingEstimate } from "../../../components/sourcing-estimate";
 import { SourcingPartChoice } from "../../../components/sourcing-part-choice";
+import { PersonalizedOffers } from "../../../components/personalized-offers";
 import { uuid } from "../../../sync/contracts";
 import { catalogue } from "../../../workflow/demo-catalogue";
 import { evidenceForImport } from "../../../catalogue/import-evidence";
@@ -17,7 +18,7 @@ import type { PrivatePartSummary } from "../../../catalogue/import-contract";
 import { formatMoney, isCurrency } from "../../../workflow/quotation";
 import { verdictLabels } from "../../../workflow/repair";
 import {
-  assessSourcingPart, currencyAmount, offerFieldsFor, quoteFromReply, rankSourcingOffers, shareableSpecifications, suggestSupplierParts,
+  assessSourcingPart, currencyAmount, offerFieldsFor, offerRankingContext, quoteFromReply, rankSourcingOffers, shareableSpecifications, suggestSupplierParts,
 } from "../../../workflow/reverse-sourcing";
 import type { ComponentRequest, SupplierReply } from "../../../workflow/reverse-sourcing";
 import "./sourcing.css";
@@ -203,7 +204,8 @@ function OfferComparison({ request, actor, offers, reviewed, quote }: { request:
     <Panel title="Compare supplier offers" icon={Package}
       description="Documented fit and specification coverage lead the ranking, followed by availability, budget, landed cost, condition, and delivery. Supplier claims still need review.">
       {!ranked.length && <p>No supplier offers yet.</p>}
-      <div className="sourcing-cards">{ranked.map(({ offer, fit, checks, total, canChoose, expired, withinBudget }) => <article className="sourcing-offer stack" key={offer.id}>
+      <PersonalizedOffers owner={actor} rows={ranked.map(row => ({ id: row.offer.id, ...offerRankingContext(row) }))}
+        cards={ranked.map(({ offer, fit, checks, total, canChoose, expired, withinBudget }) => <article className="sourcing-offer stack" key={offer.id}>
         <header><h3>{offer.supplier_label}</h3><p>{offer.offered_part} · {offer.offered_manufacturer}</p></header>
         <p><strong>{formatMoney(total, currency)}</strong> landed for {request.quantity} · {condition[offer.condition]}</p>
         <p>{availability[offer.availability]} · {offer.quantity} offered · {offer.delivery_days === null ? "Delivery estimate pending" : offer.delivery_days + " days to deliver"}</p>
@@ -225,7 +227,7 @@ function OfferComparison({ request, actor, offers, reviewed, quote }: { request:
             </SourcingForm>
           </details>
         </div>}
-      </article>)}</div>
+      </article>)} />
       {accepted && <Link href={requestHref(request.id) + "&quote=1#repairiq"} className="button primary" prefetch={false}>Open selected offer in RepairIQ</Link>}
     </Panel>
     {quote && accepted && <section id="repairiq" className="stack" aria-label="RepairIQ estimate">

@@ -1,5 +1,6 @@
 import type { CompatibilityQuery } from "../compatibility/engine.ts";
 import { createPartGraph } from "../compatibility/part-graph.ts";
+import type { ReviewOrder } from "../compatibility/part-graph.ts";
 import { catalogue, describeModel } from "./demo-catalogue.ts";
 import { parseQuantity } from "./quotation.ts";
 import type { RepairDraft } from "./repair-draft.ts";
@@ -18,8 +19,8 @@ export function evaluateDemoFit(query: CompatibilityQuery) {
   return graph().evaluate(query);
 }
 
-export function assessDemoFit(query: CompatibilityQuery, componentId: string, skipped?: readonly string[]) {
-  return graph().assess(query, componentId, skipped);
+export function assessDemoFit(query: CompatibilityQuery, componentId: string, skipped?: readonly string[], order?: ReviewOrder) {
+  return graph().assess(query, componentId, skipped, order);
 }
 
 export const verdictLabels = {

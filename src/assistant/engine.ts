@@ -87,7 +87,7 @@ export function createAssistantEngine({ developer = false, adapter }: { develope
 
   const lookup = assistantInput.pick({ message: true, ranking: true, task: true, modelId: true, partId: true,
     privatePartId: true, requestId: true, estimate: true });
-  const selected = assistantInput.pick({ message: true, modelId: true, partId: true, privatePartId: true, configuration: true });
+  const selected = assistantInput.pick({ message: true, modelId: true, partId: true, privatePartId: true, configuration: true, ranking: true });
   const tools = {
     understand: defineRead("understand", lookup, intentOutput, understandRepair),
     identify: defineRead("identify", assistantInput.pick({ message: true, ranking: true }), identificationOutput, identifyDevice),
@@ -95,13 +95,13 @@ export function createAssistantEngine({ developer = false, adapter }: { develope
     compatibility: defineRead("compatibility", selected, compatibilityOutput, explainCompatibility),
     alternatives: defineRead("alternatives", selected, alternativesOutput, findAlternatives),
     clarify: defineRead("clarify", selected, clarificationOutput, nextClarification),
-    offers: defineRead("offers", assistantInput.pick({ message: true, requestId: true }), offersOutput, compareOffers),
+    offers: defineRead("offers", assistantInput.pick({ message: true, requestId: true, ranking: true }), offersOutput, compareOffers),
     estimate: defineRead("estimate", assistantInput.pick({ message: true, requestId: true, estimate: true }), estimateOutput.nullable(), estimateRepair),
   };
 
   function selectPart(input: AssistantInput) {
-    const { message, modelId, partId, privatePartId, configuration } = input;
-    return { message, modelId, partId, privatePartId, configuration };
+    const { message, modelId, partId, privatePartId, configuration, ranking } = input;
+    return { message, modelId, partId, privatePartId, configuration, ranking };
   }
 
   const guide = ai.defineFlow({ name: "partlink-guide", ...flowSchemas(assistantInput, assistantOutput) }, async request => {
@@ -147,7 +147,7 @@ export function createAssistantEngine({ developer = false, adapter }: { develope
         result.summary = result.clarification.question?.reason ?? "There is no further reviewed configuration question for this selection. Check the model and part number.";
         break;
       case "offers":
-        result.offers = await tools.offers({ message, requestId });
+        result.offers = await tools.offers({ message, requestId, ranking });
         result.summary = result.offers.access === "guest" ? "Sign in to compare supplier replies for requests you can access." :
           result.offers.access === "unavailable" ? "This request is unavailable to your account." :
             result.offers.request ? "Offer order reflects reviewed fit, specification coverage, reported availability and costs." : "Choose an authorized sourcing request to compare replies.";

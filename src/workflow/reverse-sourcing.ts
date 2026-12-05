@@ -130,6 +130,14 @@ export function rankSourcingOffers(request: ComponentRequest, offers: readonly S
     (a.offer.delivery_days ?? Infinity) - (b.offer.delivery_days ?? Infinity) || (a.offer.id ?? "").localeCompare(b.offer.id ?? ""));
 }
 
+export function offerRankingContext(row: ReturnType<typeof rankSourcingOffers>[number]) {
+  return {
+    eligible: row.canChoose, supplierId: row.offer.supplier_id, total: row.total, condition: row.offer.condition, currency: row.offer.currency,
+    group: [row.canChoose, fitOrder[row.fit?.decision.verdict ?? ""] ?? 2, row.checks.confirmed,
+      availabilityOrder[row.offer.availability] ?? 4, row.withinBudget].join("/"),
+  };
+}
+
 export function currencyAmount(minor: number, currency: Currency) {
   return (minor / 10 ** currencies[currency]).toFixed(currencies[currency]);
 }

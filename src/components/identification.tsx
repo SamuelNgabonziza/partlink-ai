@@ -166,6 +166,8 @@ export function Identification({ initialQuery = "", onConfirm, ranking, privateO
         {candidates.inferredCategory && <p>The request suggests a {candidates.inferredCategory}. Confirm the device and review the component before checking fit.</p>}
         {!candidates.ambiguous && candidates.needsReview && <p>This suggestion needs a check against the printed label.</p>}
         {candidates.parts.length > 0 && <p>Part identifiers: {candidates.parts.map(part => part.partNumber).join(", ")}.</p>}
+        {candidates.partMatches.filter(item => item.personalization.reason).map(item =>
+          <p className="hint" key={item.part.id}>{item.part.partNumber} · {item.personalization.reason}</p>)}
         {candidates.partMatches.some(item => item.method === "ocr-correction") && <p>Possible OCR correction: {candidates.partMatches.filter(item => item.method === "ocr-correction").map(item => item.part.partNumber).join(", ")}. Verify each character.</p>}
       </div>
       {candidates.models.length ? <ul className="item-list">
@@ -173,7 +175,8 @@ export function Identification({ initialQuery = "", onConfirm, ranking, privateO
           <span><strong>{candidate.label}</strong><small>{candidate.strength === "identifier" ? "Catalogue identifier match" :
             candidate.strength === "ocr-correction" ? "Possible OCR correction · verify label" :
               candidate.strength === "short-token" ? "Short identifier · verify label" : "Part reference · verify model"}</small>
-            {candidate.learned && <small>{candidate.learned === "correction" ? "Ranked using your confirmed correction" : "Ranked using your manufacturer preference"}</small>}</span>
+            {candidate.learned && <small>{candidate.learned === "correction" ? "Ranked using your confirmed correction" :
+              candidate.learned === "confirmed" ? "Previously confirmed device" : "Ranked using your manufacturer preference"}</small>}</span>
           <button className={candidates.models.length === 1 ? "button primary" : "button secondary"}
             onClick={() => onConfirm(candidate.id, candidates)}>Confirm {candidate.label}</button>
         </li>)}

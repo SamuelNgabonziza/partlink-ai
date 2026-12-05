@@ -59,6 +59,10 @@ test("authorized technicians and suppliers complete reverse sourcing against iso
     await importParts(supplier);
     await importParts(second);
 
+    await page.goto("/account/workspace#settings");
+    await page.getByLabel("Personalize candidate ranking on this device").check();
+    await page.getByRole("button", { name: "Save ranking preferences" }).click();
+    await expect(page.getByText("Ranking preferences saved.")).toBeVisible();
     await page.goto("/account/workspace#repair/identify");
     await page.getByLabel("Model, part number or request").fill("AX-T14-201");
     await page.getByRole("button", { name: "Find matches" }).click();
@@ -102,12 +106,20 @@ test("authorized technicians and suppliers complete reverse sourcing against iso
     await second.goto(address);
     await expect(second.getByText("Synthetic Supply", { exact: true })).toHaveCount(0);
     await sendOffer(second, "93000");
+    await page.reload();
+    const comparisons = page.locator(".sourcing-cards > div");
+    await expect(comparisons.first().getByRole("heading", { name: "Synthetic Supply", exact: true })).toBeVisible();
+    const preferred = comparisons.filter({ has: page.getByRole("heading", { name: "Synthetic Second Supply", exact: true }) });
+    await preferred.getByRole("button", { name: "Prefer this supplier" }).click();
+    await expect(comparisons.first().getByRole("heading", { name: "Synthetic Second Supply", exact: true })).toBeVisible();
+    await expect(comparisons.first().getByText("Preferred supplier", { exact: true })).toBeVisible();
     await second.getByText("Withdraw your offer", { exact: true }).click();
     await second.getByLabel("Remove this offer from consideration.").check();
     await second.getByRole("button", { name: "Withdraw offer", exact: true }).click();
     await expect(second.getByText(/AX-T14-201.*Withdrawn/)).toBeVisible();
 
     await page.reload();
+    await expect(page.getByText("Preferred supplier", { exact: true })).toHaveCount(0);
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await expect(page.getByText(/175,000.*landed for 2/)).toBeVisible();

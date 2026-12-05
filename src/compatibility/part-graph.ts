@@ -32,7 +32,11 @@ export const nextStep: Record<CompatibilityResult["verdict"], string> = {
 };
 
 type Candidate = { part: ManufacturerPart; fit: CompatibilityResult };
-export type RankedQuestion = { field: ConfigurationField; distinguishes: number };
+export type RankedQuestion = { field: ConfigurationField; distinguishes: number; personalized?: boolean | undefined };
+export type ReviewOrder = {
+  part?: (id: string) => number;
+  question?: (id: string) => boolean;
+};
 
 function separation(signatures: readonly string[]) {
   const groups = new Map<string, number>();
@@ -56,7 +60,7 @@ export function createPartGraph(catalogue: Catalogue, policy: EvaluationPolicy) 
     related.set(key, peers);
   }
 
-  function assess(query: CompatibilityQuery, componentId: string, skipped: readonly string[] = []) {
+  function assess(query: CompatibilityQuery, componentId: string, skipped: readonly string[] = [], order?: ReviewOrder) {
     const decision = engine.evaluate(query);
     const model = models.get(query.modelId);
     const manufacturer = model && families.get(model.familyId)?.manufacturerId;
@@ -67,7 +71,8 @@ export function createPartGraph(catalogue: Catalogue, policy: EvaluationPolicy) 
       .filter(item => recommendable(item.fit));
     const alternatives = candidates.filter(candidate => candidate.part.id !== query.partId).sort((a, b) =>
       Number(b.fit.verdict === "documented-compatible") - Number(a.fit.verdict === "documented-compatible") ||
-      a.fit.missingFields.length - b.fit.missingFields.length || a.part.partNumber.localeCompare(b.part.partNumber));
+      a.fit.missingFields.length - b.fit.missingFields.length ||
+      (order?.part?.(b.part.id) ?? 0) - (order?.part?.(a.part.id) ?? 0) || a.part.partNumber.localeCompare(b.part.partNumber));
 
     const needs = new Set([...decision.missingFields, ...candidates.flatMap(candidate => candidate.fit.missingFields)]);
     const available = model?.fields.filter(field => needs.has(field.id) && query.configuration?.[field.id] == null &&
@@ -97,9 +102,13 @@ export function createPartGraph(catalogue: Catalogue, policy: EvaluationPolicy) 
         changesVerdict = separation(answers.map(answer => answer.verdict));
       }
       return { field, distinguishes, narrowsCandidates, changesVerdict, coverage: peers.length, selected: Number(decision.missingFields.includes(field.id)) };
-    }).sort((a, b) => b.distinguishes - a.distinguishes || b.narrowsCandidates - a.narrowsCandidates || b.changesVerdict - a.changesVerdict ||
-      b.coverage - a.coverage || b.selected - a.selected);
-    const question: RankedQuestion | undefined = scored[0];
+    });
+    const evidenceOrder = (a: typeof scored[number], b: typeof scored[number]) => b.distinguishes - a.distinguishes ||
+      b.narrowsCandidates - a.narrowsCandidates || b.changesVerdict - a.changesVerdict || b.coverage - a.coverage || b.selected - a.selected;
+    scored.sort(evidenceOrder);
+    const baseline = scored[0];
+    const preferred = baseline && scored.find(item => evidenceOrder(baseline, item) === 0 && order?.question?.(item.field.id));
+    const question: RankedQuestion | undefined = preferred && preferred !== baseline ? { ...preferred, personalized: true } : baseline;
     return {
       decision, alternatives, question, fields: model?.fields ?? [], relevant: [...needs],
       constraints: explainConstraints(decision, query.configuration),

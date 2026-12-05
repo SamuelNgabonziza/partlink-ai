@@ -15,6 +15,21 @@ export const shareableOfferFields = ["hardware-revision", "connector", "width-mm
 export type SourcingHistoryEntry = {
   requestId: string; model: string; partNumber: string; currency: Currency; sourcingMinor: number; training: boolean;
 };
+
+type AcceptedTerms = Pick<SupplierReply, "request_id" | "offered_part" | "unit_price_minor" | "transport_minor" | "currency">;
+type AcceptedRequest = Pick<ComponentRequest, "id" | "device_model" | "training" | "quantity">;
+
+export function sourcingHistoryEntries(offers: readonly AcceptedTerms[], requests: readonly AcceptedRequest[]): SourcingHistoryEntry[] {
+  const byId = new Map(requests.map(request => [request.id, request]));
+  return offers.flatMap(offer => {
+    const request = byId.get(offer.request_id);
+    if (!request || !offer.offered_part || !isCurrency(offer.currency)) return [];
+    const sourcingMinor = offer.unit_price_minor * request.quantity + offer.transport_minor;
+    if (!Number.isSafeInteger(sourcingMinor)) return [];
+    return [{ requestId: request.id, model: request.device_model, partNumber: offer.offered_part,
+      currency: offer.currency, sourcingMinor, training: request.training }];
+  });
+}
 type PartIdentity = { manufacturer: string; partNumber: string };
 type ReviewedContext = { catalogue: Catalogue; date: string };
 

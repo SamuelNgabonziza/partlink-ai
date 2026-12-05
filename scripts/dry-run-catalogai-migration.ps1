@@ -1,4 +1,4 @@
-param([switch]$CheckFiles, [string]$ApplyApproved, [switch]$ReverseSourcing)
+param([switch]$CheckFiles, [string]$ApplyApproved, [switch]$ReverseSourcing, [switch]$VerifyApplied)
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -11,9 +11,11 @@ $approved = [ordered]@{
     '20261129144446_partlink_workspace_sync.sql' = '4ee85a36c9b8d82a7edd775069560e707cf5a547231d44eb87eff51df245a4a4'
     '20261205090000_catalogai_private_imports.sql' = '09a951417fa6b16c0af719af648f9815469d4830868f99bb34c05ed435a61fd5'
 }
+if ($VerifyApplied -and (-not $ReverseSourcing -or $ApplyApproved -or $CheckFiles)) {
+    throw 'Use VerifyApplied only for reverse sourcing without an apply or checksum-only flag.'
+}
 
 if ($ReverseSourcing) {
-    if ($ApplyApproved) { throw 'The reverse sourcing checkpoint supports a dry run only.' }
     $migration = '20261205103000_partlink_reverse_sourcing.sql'
     $approved.Add($migration, 'bcb2041ce588448226651069ddf02895c2fe514d46c924e2068dcd46ee49d8d9')
     $exactFile = Join-Path $root "supabase/migrations/$migration"
@@ -106,14 +108,15 @@ function Test-History([bool]$applied) {
 }
 
 function Invoke-Verification([string]$mode) {
-    $verification = Invoke-ProtectedProcess $node "scripts/verify-catalogai-hosted.mjs $mode" @{
-        PARTLINK_CATALOGAI_CA = $ca
-    } 'PARTLINK_CATALOGAI_DB'
+    $script = if ($ReverseSourcing) { 'scripts/verify-reverse-sourcing-hosted.mjs' } else { 'scripts/verify-catalogai-hosted.mjs' }
+    $envVars = if ($ReverseSourcing) { @{ PARTLINK_SOURCING_CA = $ca } } else { @{ PARTLINK_CATALOGAI_CA = $ca } }
+    $envName = if ($ReverseSourcing) { 'PARTLINK_SOURCING_DB_PASSWORD' } else { 'PARTLINK_CATALOGAI_DB' }
+    $verification = Invoke-ProtectedProcess $node "$script $mode" $envVars $envName
     $verification.Output.Trim() | Write-Output
     if ($verification.Code -ne 0) { throw $verification.Diagnostic.Trim() }
 }
 
-if ($ApplyApproved) {
+if ($ApplyApproved -or $VerifyApplied) {
     $node = (Get-Command node.exe -ErrorAction Stop).Source
     if (-not (Test-Path -LiteralPath (Join-Path $root 'artifacts/phase5b/runtime/node_modules/postgres'))) {
         throw 'The existing PostgreSQL verification client is unavailable.'
@@ -123,6 +126,11 @@ if ($ApplyApproved) {
 $secret = Read-Host 'Enter the project database password for the Session Pooler (hidden)' -AsSecureString
 try {
     if (-not $secret.Length) { throw 'Password entry was empty.' }
+    if ($VerifyApplied) {
+        Test-History $true
+        Invoke-Verification ''
+        return
+    }
     Test-History $false
     if ($ApplyApproved) { Invoke-Verification '--preflight' }
 
@@ -132,6 +140,7 @@ try {
         $preview.seeds.Count -ne 0 -or $preview.roles.Count -ne 0) { throw 'Dry run did not list exactly the reviewed migration with no seed or role changes.' }
     Write-Output "Dry run passed. The sole pending file is $migration; no seeds or roles are pending."
     if ($ApplyApproved) {
+        if ($ReverseSourcing) { Test-History $false }
         Test-ReviewedFiles
         if ((Get-FileHash -LiteralPath $exactFile -Algorithm SHA256).Hash -ne $ApplyApproved) { throw 'Approved migration bytes changed.' }
         $result = Invoke-SessionCli 'db push --skip-vault --yes'

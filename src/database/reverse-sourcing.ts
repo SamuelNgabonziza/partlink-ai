@@ -7,9 +7,8 @@ import { listPrivateParts } from "./private-catalogue";
 import type { PrivatePartSummary } from "../catalogue/import-contract";
 import { demoCatalogue } from "../../data/catalogue/demo.v1";
 import { demoEvidenceDate } from "../workflow/repair";
-import { rankSourcingOffers } from "../workflow/reverse-sourcing";
+import { rankSourcingOffers, sourcingHistoryEntries } from "../workflow/reverse-sourcing";
 import type { ComponentRequest, SourcingCommand, SourcingHistoryEntry } from "../workflow/reverse-sourcing";
-import { isCurrency } from "../workflow/quotation";
 
 type SourcingClient = SupabaseClient<Database>;
 
@@ -46,15 +45,7 @@ export async function readSourcingHistory(client: SourcingClient, owner: string)
   const requests = await client.from("sourcing_requests").select("id,device_model,training,quantity")
     .eq("owner_id", owner).eq("collaboration", true).eq("status", "closed").in("id", offers.data.map(offer => offer.request_id));
   if (requests.error) throw new Error("Sourcing History could not be loaded.");
-  const byId = new Map(requests.data.map(request => [request.id, request]));
-  return offers.data.flatMap(offer => {
-    const request = byId.get(offer.request_id);
-    if (!request || !offer.offered_part || !isCurrency(offer.currency)) return [];
-    const sourcingMinor = offer.unit_price_minor * request.quantity + offer.transport_minor;
-    if (!Number.isSafeInteger(sourcingMinor)) return [];
-    return [{ requestId: request.id, model: request.device_model, partNumber: offer.offered_part,
-      currency: offer.currency, sourcingMinor, training: request.training }];
-  });
+  return sourcingHistoryEntries(offers.data, requests.data);
 }
 
 export async function readReviewedContext(origin: string, request: Pick<ComponentRequest, "training">) {

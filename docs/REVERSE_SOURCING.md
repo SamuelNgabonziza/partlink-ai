@@ -18,14 +18,20 @@ Reads and state-changing commands live in separate service functions. The mutati
 
 The 5 December 2026 hosted checkpoint stopped during security review of `20261205103000_partlink_reverse_sourcing.sql`. The original SQL selected private catalogue attributes based on technician-supplied keys. The correction requires the supplier to opt in to each eligible value and rejects non-technical fields in PostgreSQL. It also checks authorization before acquiring a request lock and normalizes identity matching in the database exclusion check. The five earlier migrations remain present in the hosted dashboard. Phase 9C has no hosted migration record. The checkpoint created no hosted fixtures or credentials. [Supabase migration history](https://supabase.com/dashboard/project/zfbetdpwvkszwslmcrgp/database/migrations)
 
-The corrected migration requires new hosted approval. Its reviewed SHA-256 is `bcb2041ce588448226651069ddf02895c2fe514d46c924e2068dcd46ee49d8d9`. The exact-byte and prior migration checks passed offline. The prepared read-only Session Pooler workflow takes a masked password and confirms the five prior versions and sole pending file after approval to resume the checkpoint.
+The founder approved the corrected SHA-256 `bcb2041ce588448226651069ddf02895c2fe514d46c924e2068dcd46ee49d8d9`. On 5 December 2026, the masked Session Pooler run verified the exact bytes, the five prior versions, and the sole pending file. The dry run listed no seeds or roles. The CLI then applied only reverse sourcing. The Session Pooler verifier and the dashboard independently confirmed six hosted migration entries. [Supabase migration history](https://supabase.com/dashboard/project/zfbetdpwvkszwslmcrgp/database/migrations)
 
 ```powershell
 powershell -NoProfile -File scripts/dry-run-catalogai-migration.ps1 -ReverseSourcing -CheckFiles
-powershell -NoProfile -File scripts/dry-run-catalogai-migration.ps1 -ReverseSourcing
+powershell -NoProfile -File scripts/dry-run-catalogai-migration.ps1 -ReverseSourcing -VerifyApplied
 ```
 
-`manage_sourcing(jsonb)` uses `SECURITY DEFINER` with an empty search path and an authenticated execution grant. It checks permanent account identity, the applicable role, and ownership or current invitation. An operation on an authorized request acquires the common request lock before processing the offer state and revision. Internal helper execution is revoked for application roles. Local PostgreSQL assertions checked these grants, RLS-backed isolation, the supplier’s default-empty field selection, and rejection of private field sharing. A hosted trial still requires the revised migration and controlled accounts. Phase 9D remains gated on completing it.
+The first command checks the six reviewed files offline. The second is a masked post-apply verification command that checks history and exercises controlled fixtures in a rollback-only transaction. It does not run migrations.
+
+`manage_sourcing(jsonb)` uses `SECURITY DEFINER` with an empty search path and an authenticated execution grant. It checks permanent account identity, the applicable role, and ownership or current invitation. An operation on an authorized request acquires the common request lock before processing the offer state and revision. Hosted verification confirmed RLS, private helper privileges, write guards, and both offer indexes.
+
+Three controlled account identities exercised the hosted PostgreSQL workflow under authenticated database permissions. Invitation delivery, offer revision and withdrawal, private-field rejection, explicit connector sharing, cross-account isolation, access revocation, and a documented mismatch denial passed. The app’s ranking, quotation and History code consumed the database readback. The accepted synthetic offer yielded UGX 175,000, and a fictional record on the real-component path yielded UGX 74,500 in History. An existing workspace record round trip passed. An independent check after rollback found zero temporary users, sessions, catalogue imports, requests, invitations, offers or workspace records. The test identities had no login passwords or tokens.
+
+Read-only HTTPS checks confirmed the public catalogue endpoint, the enabled email and Google Auth settings, and denied anonymous access to sourcing requests, offers, catalogue imports and workspace records. The existing production site returned the homepage and redirected signed-out workspace traffic. The branch's full browser journeys ran locally with isolated authentication and PostgreSQL fixtures. The Phase 9C database checkpoint is complete. Phase 9D can start separately.
 
 ## Local evaluation
 

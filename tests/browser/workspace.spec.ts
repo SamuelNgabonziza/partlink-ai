@@ -1,4 +1,5 @@
 import { mkdir } from "node:fs/promises";
+import { openDisclosure } from "./disclosures";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
@@ -7,7 +8,7 @@ const artifacts = process.env.PARTLINK_ARTIFACTS ?? "artifacts/phase4";
 
 async function openJob(page: Page) {
   await page.getByRole("button", { name: "New repair job" }).click();
-  await expect(page.getByRole("heading", { name: "Identify device" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Identify your device" })).toBeVisible();
 }
 
 async function screenshot(page: Page, name: string) {
@@ -54,11 +55,11 @@ test("desktop journey from identification to a shared enquiry, quotation and his
   await page.getByRole("button", { name: "Find matches" }).click();
   await page.getByRole("button", { name: "Confirm Arcfield A14", exact: true }).click();
   await page.getByRole("button", { name: "Check compatibility", exact: true }).click();
-  await expect(page.getByText("Conditional compatibility", { exact: true })).toBeVisible();
+  await expect(page.getByText("Check a few details first", { exact: true })).toBeVisible();
   await expect(page.getByText("Still needed:")).toBeVisible();
   await page.getByLabel("Touchpad connector").selectOption("wide");
   await page.getByRole("button", { name: "Check compatibility", exact: true }).click();
-  await expect(page.getByText("Documented compatible", { exact: true })).toBeVisible();
+  await expect(page.getByText("Fits the selected configuration", { exact: true })).toBeVisible();
   await page.getByText("View evidence references").click();
   const evidenceLink = page.getByRole("link", { name: /Synthetic service records/ });
   await expect(evidenceLink).toHaveAttribute("href", "/demo-evidence.txt");
@@ -66,8 +67,10 @@ test("desktop journey from identification to a shared enquiry, quotation and his
   await screenshot(page, "desktop-compatibility");
   await page.getByRole("button", { name: "Continue to supplier enquiry" }).click();
   await page.getByLabel("Quantity", { exact: true }).fill("2");
+  await openDisclosure(page, "Write a message to a supplier");
   await page.getByLabel("Preferred area").fill("Kampala");
   await page.getByLabel("Additional requirements").fill("Include return terms.");
+  await openDisclosure(page, "Write a message to a supplier");
   await page.getByRole("button", { name: "Generate enquiry" }).click();
   await expect(page.getByLabel("Editable enquiry")).toHaveValue(/Documented fixture part: AX-T14-201/);
   await page.getByLabel("Editable enquiry").fill("Amended supplier request.");
@@ -98,6 +101,7 @@ test("desktop journey from identification to a shared enquiry, quotation and his
   await popup.close();
 
   for (const [supplier, cost] of [["Training offer A", "100000"], ["Training offer B", "120000"]] as const) {
+    await openDisclosure(page, "Record a supplier reply");
     await page.getByLabel("Supplier label").fill(supplier);
     await page.getByLabel("Price per part").fill(cost);
     await page.getByLabel("Transport for order").fill("10000");
@@ -105,9 +109,11 @@ test("desktop journey from identification to a shared enquiry, quotation and his
     await expect(page.getByText(supplier, { exact: true })).toBeVisible();
   }
   await page.getByRole("button", { name: "Continue to quotation" }).click();
+  await openDisclosure(page, "Change the selected supplier offer");
   const offer = page.getByRole("listitem").filter({ hasText: "Training offer A" });
   await expect(offer).toContainText(/210,000/);
   await page.getByRole("listitem").filter({ hasText: "Training offer B" }).getByRole("button", { name: "Use offer" }).click();
+  await openDisclosure(page, "Change the selected supplier offer");
   await offer.getByRole("button", { name: "Use offer" }).click();
   await page.getByLabel("Additional expenses").fill("5000");
   await page.getByLabel("Internal labour cost").fill("20000");
@@ -149,24 +155,27 @@ test("mobile reflow, keyboard access, invalid input and all compatibility states
   await expect(page.locator("main")).toBeFocused();
   await screenshot(page, "mobile-overview");
   await openJob(page);
+  await openDisclosure(page, "Scan a device label");
   await page.getByLabel("Label image").setInputFiles({ name: "bad.png", mimeType: "image/png", buffer: Buffer.from("bogus image contents") });
   await expect(page.getByRole("alert").filter({ hasText: "not a supported" })).toBeVisible();
+  await openDisclosure(page, "Choose a model from the list");
   await page.getByLabel("Choose manually").selectOption("uncatalogued");
   await page.getByRole("button", { name: "Confirm selection" }).click();
   await page.getByRole("button", { name: "Check compatibility", exact: true }).click();
-  await expect(page.getByText("Unsupported device", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /Identify device/ }).click();
+  await expect(page.getByText("Device outside the demo catalogue", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /Identify your device/ }).click();
+  await openDisclosure(page, "Choose a model from the list");
   await page.getByLabel("Choose manually").selectOption("demo-arcfield-a14");
   await page.getByRole("button", { name: "Confirm selection" }).click();
   await page.getByRole("combobox", { name: "Component", exact: true }).selectOption("keyboard-standalone");
   await page.getByLabel("Candidate part").selectOption("demo-k102");
   await page.getByRole("button", { name: "Check compatibility", exact: true }).click();
-  await expect(page.getByText("Insufficient information", { exact: true })).toBeVisible();
+  await expect(page.getByText("Not enough evidence to confirm fit", { exact: true })).toBeVisible();
   await page.getByRole("combobox", { name: "Component", exact: true }).selectOption("touchpad-assembly");
   for (const [part, connector, verdict] of [
-    ["demo-t201", "narrow", "Documented mismatch"],
-    ["demo-t299", "wide", "Conflicting evidence"],
-    ["demo-t201", "", "Conditional compatibility"],
+    ["demo-t201", "narrow", "Does not fit"],
+    ["demo-t299", "wide", "The evidence disagrees"],
+    ["demo-t201", "", "Check a few details first"],
   ]) {
     await page.getByLabel("Candidate part").selectOption(part!);
     await page.getByLabel("Touchpad connector").selectOption(connector!);
@@ -179,6 +188,7 @@ test("mobile reflow, keyboard access, invalid input and all compatibility states
   await checkAccessibility(page);
   await page.getByRole("button", { name: "Continue to supplier enquiry" }).click();
   await page.getByLabel("Quantity", { exact: true }).fill("0");
+  await openDisclosure(page, "Write a message to a supplier");
   await page.getByRole("button", { name: "Generate enquiry" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "quantity from 1 to 999" })).toBeVisible();
 });
@@ -201,7 +211,8 @@ test("local storage denial remains usable and data deletion clears saved prefere
   await page.reload();
   await expect(page.getByRole("alert").filter({ hasText: "Local storage is unavailable" })).toBeVisible();
   await openJob(page);
+  await openDisclosure(page, "Choose a model from the list");
   await page.getByLabel("Choose manually").selectOption("demo-northwind-n13");
   await page.getByRole("button", { name: "Confirm selection" }).click();
-  await expect(page.getByText("Confirmed device: Northwind N13")).toBeVisible();
+  await expect(page.getByText("Northwind N13", { exact: true })).toBeVisible();
 });

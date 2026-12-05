@@ -32,7 +32,6 @@ export default async function About() {
         <a href="#modules">Modules</a><a href="#workflow">Workflow</a>
         {identity ? <ProfileMenu identity={identity} /> : <Link href="/auth/sign-in" prefetch={false}>Sign in</Link>}
         <AppearanceToggle />
-        <Link className="button primary" href={workspace} prefetch={false}>{identity ? "Open workspace" : "Try as guest"} <ArrowRight size={16} aria-hidden /></Link>
       </nav>
     </header>
     <main id="product-main" tabIndex={-1} className="product-main">
@@ -60,11 +59,6 @@ export default async function About() {
       <section id="workflow" className="stack"><h2>From device label to repair quotation</h2>
         <ol className="product-workflow">{workflow.map(({ Icon, title, description }) =>
           <li className="panel stack" key={title}><span className="panel-icon"><Icon size={20} aria-hidden /></span><h3>{title}</h3><p>{description}</p></li>)}</ol></section>
-      <section className="product-split product-future panel">
-        <div className="stack"><p className="eyebrow">Future direction</p><h2>Connect technicians, device owners and suppliers</h2></div>
-        <div className="stack"><p>Future work includes supplier catalogue onboarding, consumer repair requests and a marketplace for reusable components. The current workspace covers local repair workflows, manual enquiries and estimates.</p>
-          <Link className="button secondary" href={workspace} prefetch={false}>{identity ? "Open workspace" : "Try as guest"} <ArrowRight size={17} aria-hidden /></Link></div>
-      </section>
     </main>
     <footer className="product-footer"><Brand /><p>Identify. Verify. Source. Repair.</p></footer>
   </div>;

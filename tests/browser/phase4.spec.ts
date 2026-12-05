@@ -1,4 +1,5 @@
 import { mkdir } from "node:fs/promises";
+import { openDisclosure } from "./disclosures";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
@@ -22,18 +23,20 @@ async function checkFit(page: Page) {
   await page.getByRole("button", { name: "Confirm Arcfield A14", exact: true }).click();
   await page.getByLabel("Touchpad connector").selectOption("wide");
   await page.getByRole("button", { name: "Check compatibility", exact: true }).click();
-  await expect(page.getByText("Documented compatible", { exact: true })).toBeVisible();
+  await expect(page.getByText("Fits the selected configuration", { exact: true })).toBeVisible();
 }
 
 test("search, module shortcuts, progress history and theme controls are functional", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
+  await openDisclosure(page, "Explore PartLink tools and local activity");
   await page.getByRole("button", { name: /^PartAdapt/ }).click();
   await expect(page.getByRole("heading", { name: "Repair history" })).toBeVisible();
   await page.goBack();
   for (const name of ["PartVision", "PartGraph", "PartRadar", "RepairIQ"]) {
+    await openDisclosure(page, "Explore PartLink tools and local activity");
     await page.getByRole("button", { name: new RegExp("^" + name) }).click();
-    await expect(page.getByRole("heading", { name: "Identify device" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Identify your device" })).toBeVisible();
     if (name !== "PartVision") await expect(page.getByText("Confirm a device to unlock this step.")).toBeVisible();
     await page.goBack();
   }
@@ -43,11 +46,14 @@ test("search, module shortcuts, progress history and theme controls are function
   await beginFitCheck(page);
   await checkFit(page);
   await page.getByRole("button", { name: "Continue to supplier enquiry" }).click();
+  await openDisclosure(page, "Write a message to a supplier");
   await page.getByLabel("Preferred area").fill("Kampala");
+  await openDisclosure(page, "Write a message to a supplier");
   await page.getByRole("button", { name: "Generate enquiry" }).click();
   await page.goBack();
-  await expect(page.getByText("Documented compatible", { exact: true })).toBeVisible();
+  await expect(page.getByText("Fits the selected configuration", { exact: true })).toBeVisible();
   await page.goForward();
+  await openDisclosure(page, "Write a message to a supplier");
   await expect(page.getByLabel("Preferred area")).toHaveValue("Kampala");
   await expect(page.getByLabel("Editable enquiry")).toHaveValue(/AX-T14-201/);
 
@@ -124,6 +130,7 @@ for (const [layout, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 
       await page.getByRole("button", { name: "Overview", exact: true }).click();
 
       await beginFitCheck(page);
+      await openDisclosure(page, "Scan a device label");
       await page.getByRole("button", { name: "Use a synthetic label" }).click();
       await expect(page.getByRole("img", { name: "Cropped label preview" })).toBeVisible();
       await page.getByRole("button", { name: "Find matches" }).click();
@@ -133,9 +140,12 @@ for (const [layout, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 
       await capture("partgraph");
       if (theme === "dark") await expectAccessible(page);
       await page.getByRole("button", { name: "Continue to supplier enquiry" }).click();
+      await openDisclosure(page, "Write a message to a supplier");
       await page.getByLabel("Preferred area").fill("Kampala");
+      await openDisclosure(page, "Write a message to a supplier");
       await page.getByRole("button", { name: "Generate enquiry" }).click();
       for (const [name, cost] of [["Training offer A", "100000"], ["Training offer B", "115000"]]) {
+        await openDisclosure(page, "Record a supplier reply");
         await page.getByLabel("Supplier label").fill(name!);
         await page.getByLabel("Price per part").fill(cost!);
         await page.getByLabel("Transport for order").fill("7000");
@@ -146,6 +156,7 @@ for (const [layout, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 
       await page.getByRole("button", { name: "Remove Training offer B" }).click();
       await expect(page.getByText("Training offer B", { exact: true })).not.toBeVisible();
       await page.getByRole("button", { name: "Continue to quotation" }).click();
+      await openDisclosure(page, "Change the selected supplier offer");
       await page.getByRole("button", { name: "Use offer" }).click();
       await page.getByLabel("Internal labour cost").fill("20000");
       await page.getByLabel("Customer charge for parts").fill("130000");
@@ -153,7 +164,7 @@ for (const [layout, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 
       await page.getByRole("button", { name: "Calculate quotation" }).click();
       await expect(page.getByText(/UGX\s+38,000/)).toBeVisible();
       await page.goBack();
-      await expect(page.getByRole("heading", { name: "Supplier enquiry", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Compare your options", exact: true })).toBeVisible();
       await page.goForward();
       await expect(page.getByText(/UGX\s+38,000/)).toBeVisible();
       await capture("repairiq");
@@ -172,7 +183,7 @@ for (const [layout, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 
       await page.getByRole("button", { name: "Overview", exact: true }).click();
       await capture("overview-populated");
       await page.getByRole("button", { name: "Use device" }).click();
-      await expect(page.getByRole("heading", { name: "Check compatibility" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Find the right replacement" })).toBeVisible();
       expect(pageErrors).toEqual([]);
     });
   }

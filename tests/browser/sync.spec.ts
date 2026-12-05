@@ -146,7 +146,7 @@ test("consented import, offline edit, conflict, cross-device history, account sw
   } finally { await second.close(); }
 });
 
-test("signed-in navigation and explicit device save survive refresh and a new browser context", async ({ page, browser, browserName }) => {
+test("signed-in navigation, saved device and completed repair survive a new browser context", async ({ page, browser, browserName }) => {
   test.skip(Boolean(hostedRun), "Uses the isolated test account");
   const email = "sync-" + browserName + "-b@example.invalid";
   await login(page, email);
@@ -187,14 +187,24 @@ test("signed-in navigation and explicit device save survive refresh and a new br
   await page.setViewportSize({ width: 1440, height: 900 });
 
   await page.goto("/account/workspace#repair/identify");
-  await page.getByLabel("Model, part number or request").fill("Arcfield A14");
+  await page.getByLabel("Model, part number or request").fill("Touchpad for Arcfield A14, AX-T14-201");
   await page.getByRole("button", { name: "Find matches" }).click();
   await page.getByRole("button", { name: /Confirm Arcfield A14/i }).click();
   const save = page.getByRole("button", { name: "Save device to account" });
   await expect(save).toBeEnabled();
   await save.click();
   await expect(page.getByText("Device saved to your account. Find it in History.")).toBeVisible();
-  await page.getByRole("button", { name: "View saved devices in History" }).click();
+  await page.getByLabel("Touchpad connector").selectOption("wide");
+  await page.getByRole("button", { name: "Check compatibility", exact: true }).click();
+  await expect(page.getByText("Fits the selected configuration", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Continue to supplier enquiry" }).click();
+  await page.getByRole("button", { name: "Continue to quotation" }).click();
+  await page.getByLabel("Component cost per unit").fill("85000");
+  await page.getByLabel("Customer charge for parts").fill("120000");
+  await page.getByRole("button", { name: "Calculate quotation" }).click();
+  await page.getByRole("button", { name: "Save repair to account" }).click();
+  await expect(page.getByText("Saved to cloud.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "View History", exact: true }).click();
   const saved = page.locator("section").filter({ has: page.getByRole("heading", { name: "Saved devices", exact: true }) });
   await expect(saved).toContainText("Arcfield A14");
   await page.reload();
@@ -211,6 +221,9 @@ test("signed-in navigation and explicit device save survive refresh and a new br
     const device = reopened.locator("section").filter({ has: reopened.getByRole("heading", { name: "Saved devices", exact: true }) });
     await expect(device).toContainText("Arcfield A14");
     await expect(device).toContainText("Saved to cloud");
+    await expect(reopened.getByText(/120,000 estimated quote/)).toBeVisible();
+    await mkdir("artifacts/phase7c", { recursive: true });
+    await reopened.screenshot({ path: "artifacts/phase7c/after-desktop-account-history.png", fullPage: true });
   } finally {
     await fresh.close();
   }

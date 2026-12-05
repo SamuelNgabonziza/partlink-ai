@@ -67,3 +67,9 @@ For optional hosted accounts, use a stable approved HTTPS origin in `PARTLINK_AU
 The founder confirmed Google Sign-In and profile save on the production domain, then reported inconsistent guest links, account labels and device-saving controls. Phase 7B connects the product and workspace routes to the existing verified Supabase session, adds explicit guest access and shows the saved profile name in account navigation. The Supplier workspace label depends on the database role. Device saves now show their synchronization status beside the action and link directly to History.
 
 The Phase 7B review uses synthetic device records. The production release and the signed-in save and readback on the live domain require separate verification.
+
+## 5 December 2026 · Repair workflow usability
+
+The deployed account build successfully saved the synthetic Arcfield A14. A newly opened workspace fetched the record from Supabase and displayed it in History. Phase 7C reorganizes the existing repair tools around finding the device, checking a replacement, comparing options, and reviewing and saving the repair. The account save controls use the existing ownership and retry rules. The workflow keeps label recognition in the browser and compatibility decisions tied to catalogue evidence.
+
+The production sitemap returned valid XML with the two public pages and no redirect or deployment sign-in prompt. The Search Console sitemap row reported Success and two discovered pages on 5 December. This records sitemap discovery.

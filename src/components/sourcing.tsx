@@ -1,13 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Box, Copy, ExternalLink, MessageSquare, Plus, Radar, Scale } from "lucide-react";
-import { buildEnquiry, catalogue, describeModel, shareableEnquiry } from "../workflow/repair.ts";
+import { Copy, ExternalLink, MessageSquare, Plus, Radar, Scale } from "lucide-react";
+import { buildEnquiry, catalogue, shareableEnquiry } from "../workflow/repair.ts";
 import type { RepairDraft } from "../workflow/repair.ts";
 import { formatMoney, landedCost, offerAvailability, offerConditions, offerEvidence, parseQuantity, unknownOfferDetails } from "../workflow/quotation.ts";
 import type { Currency, Offer, OfferDetails } from "../workflow/quotation.ts";
 import { rankSupplierOffers } from "../workflow/supplier-ranking.ts";
-import { Feedback, Empty, Panel, errorMessage } from "./ui";
+import { Feedback, Panel, errorMessage } from "./ui";
 
 const blankOffer = { supplier: "", unitCost: "", transport: "0", note: "", simulated: true, details: unknownOfferDetails };
 
@@ -19,7 +19,6 @@ export function Sourcing({ draft, change, onNext }: {
   const [status, setStatus] = useState("");
   const enquiry = useRef<HTMLTextAreaElement>(null);
   const part = catalogue.parts.find(item => item.id === draft.partId);
-  const component = catalogue.components.find(item => item.id === draft.componentId);
   const comparableParts = catalogue.parts.filter(item => item.componentId === draft.componentId);
   const groups = rankSupplierOffers(draft);
 
@@ -58,43 +57,15 @@ export function Sourcing({ draft, change, onNext }: {
     } catch (issue) { setError(errorMessage(issue)); }
   }
   return <>
-    <div className="context-strip">
-      <div><Box size={22} aria-hidden /><span><small>Requested component</small><strong>{component?.name ?? "Unlisted component"}</strong>
-        <small>{describeModel(draft.modelId)}{part && <> · Candidate <span translate="no">{part.partNumber}</span></>}</small></span></div>
-      <div><Radar size={22} aria-hidden /><span><small>PartRadar</small><strong>Manual supplier enquiries</strong></span></div>
+    {part && <p className="quote-selection">Requested part <strong translate="no">{part.partNumber}</strong></p>}
+    <div className="comparison-setup">
+      <label>Quantity<input required inputMode="numeric" maxLength={3} value={draft.quantity}
+        onChange={event => change({ quantity: event.target.value, enquiry: "" })} /></label>
+      <p className="hint">You can continue to the estimate without a supplier reply. Compare only the prices and details you enter here.</p>
     </div>
-    <div className="grid two">
-      <Panel title="Draft an enquiry" icon={Radar} description={"Device: " + describeModel(draft.modelId)}>
-        <form className="stack" onSubmit={event => {
-          event.preventDefault(); setError(""); setStatus("");
-          try { change({ enquiry: buildEnquiry(draft) }); setStatus("Enquiry generated. Review it before sharing."); }
-          catch (issue) { setError(errorMessage(issue)); }
-        }}>
-          <div className="fields two">
-            <label>Quantity<input required inputMode="numeric" maxLength={3} value={draft.quantity}
-              onChange={event => change({ quantity: event.target.value, enquiry: "" })} /></label>
-            <label>Preferred area<input placeholder="e.g. Kampala" maxLength={100} value={draft.location}
-              onChange={event => change({ location: event.target.value, enquiry: "" })} /></label>
-          </div>
-          <label>Additional requirements<textarea maxLength={600} rows={2} value={draft.requirements}
-            placeholder="e.g. Please include return terms"
-            onChange={event => change({ requirements: event.target.value, enquiry: "" })} /></label>
-          <button className="button primary">Generate enquiry</button>
-        </form>
-        <div className="stack divider">
-          <label htmlFor="editable-enquiry">Editable enquiry</label>
-          <textarea id="editable-enquiry" ref={enquiry} rows={8} maxLength={2800} value={draft.enquiry}
-            onChange={event => change({ enquiry: event.target.value })} />
-          <div className="actions">
-            <button className="button secondary" onClick={() => void copyEnquiry()} disabled={!draft.enquiry.trim()}><Copy size={16} aria-hidden />Copy enquiry</button>
-            <button className="button whatsapp" disabled={!draft.enquiry.trim()} onClick={() => {
-              window.open("https://wa.me/?text=" + encodeURIComponent(shareableEnquiry(draft.enquiry)), "_blank", "noopener,noreferrer");
-            }}><ExternalLink size={16} aria-hidden />Open WhatsApp</button>
-          </div>
-          <p className="hint">The training label stays on shared text. You choose the recipient and send it in WhatsApp.</p>
-        </div>
-      </Panel>
-      <Panel title="Record a supplier response" icon={MessageSquare} description={"Amounts in " + draft.currency + ". Enter actual replies or keep the simulated label selected."}>
+    <div className="stack comparison-tools">
+      <details className="disclosure" open={draft.offers.length > 0 || undefined}><summary>Record a supplier reply</summary>
+      <Panel title="Add an option" icon={MessageSquare} description={"Amounts in " + draft.currency + ". Demo offers stay marked as simulated."}>
         <form className="stack" onSubmit={event => { event.preventDefault(); appendOffer(); }}>
           <label>Supplier label<input required value={offer.supplier} maxLength={80}
             onChange={event => setOffer({ ...offer, supplier: event.target.value })} /></label>
@@ -104,11 +75,12 @@ export function Sourcing({ draft, change, onNext }: {
             <label>Transport for order<input required inputMode="decimal" maxLength={18} value={offer.transport}
               onChange={event => setOffer({ ...offer, transport: event.target.value })} /></label>
           </div>
-          <label>Condition, terms or expiry<textarea rows={2} maxLength={250} value={offer.note}
-            onChange={event => setOffer({ ...offer, note: event.target.value })} /></label>
           <label className="check"><input type="checkbox" checked={offer.simulated}
             onChange={event => setOffer({ ...offer, simulated: event.target.checked,
               details: { ...offer.details, partId: "", evidence: "none" } })} />Simulated offer</label>
+          <details className="disclosure"><summary>Part evidence, condition and availability</summary>
+          <label>Condition, terms or expiry<textarea rows={2} maxLength={250} value={offer.note}
+            onChange={event => setOffer({ ...offer, note: event.target.value })} /></label>
           <div className="fields two">
             <label>Reported condition<select value={offer.details.condition}
               onChange={event => editDetails({ condition: event.target.value as OfferDetails["condition"] })}>
@@ -130,11 +102,37 @@ export function Sourcing({ draft, change, onNext }: {
               {Object.entries(offerEvidence).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select></label>
           </div>}
+          </details>
           <button className="button secondary"><Plus size={16} aria-hidden />Add supplier response</button>
         </form>
-        {!draft.offers.length && <div className="divider"><Empty>No supplier responses recorded.</Empty></div>}
-        <button className="button primary" onClick={onNext}>Continue to quotation</button>
-      </Panel>
+      </Panel></details>
+      <details className="disclosure"><summary>Write a message to a supplier</summary>
+      <Panel title="Draft an enquiry" icon={Radar} description="Write a message you can copy or send yourself.">
+        <form className="stack" onSubmit={event => {
+          event.preventDefault(); setError(""); setStatus("");
+          try { change({ enquiry: buildEnquiry(draft) }); setStatus("Enquiry generated. Review it before sharing."); }
+          catch (issue) { setError(errorMessage(issue)); }
+        }}>
+            <label>Preferred area<input placeholder="e.g. Kampala" maxLength={100} value={draft.location}
+              onChange={event => change({ location: event.target.value, enquiry: "" })} /></label>
+          <label>Additional requirements<textarea maxLength={600} rows={2} value={draft.requirements}
+            placeholder="e.g. Please include return terms"
+            onChange={event => change({ requirements: event.target.value, enquiry: "" })} /></label>
+          <button className="button secondary">Generate enquiry</button>
+        </form>
+        <div className="stack divider">
+          <label htmlFor="editable-enquiry">Editable enquiry</label>
+          <textarea id="editable-enquiry" ref={enquiry} rows={8} maxLength={2800} value={draft.enquiry}
+            onChange={event => change({ enquiry: event.target.value })} />
+          <div className="actions">
+            <button className="button secondary" onClick={() => void copyEnquiry()} disabled={!draft.enquiry.trim()}><Copy size={16} aria-hidden />Copy enquiry</button>
+            <button className="button whatsapp" disabled={!draft.enquiry.trim()} onClick={() => {
+              window.open("https://wa.me/?text=" + encodeURIComponent(shareableEnquiry(draft.enquiry)), "_blank", "noopener,noreferrer");
+            }}><ExternalLink size={16} aria-hidden />Open WhatsApp</button>
+          </div>
+          <p className="hint">The training label stays on shared text. You choose the recipient and send it in WhatsApp.</p>
+        </div>
+      </Panel></details>
     </div>
     {groups.length > 0 && <Panel title="Supplier offer comparison" icon={Scale}
       description="Fit and reported availability come first, followed by identifier evidence, condition and landed cost.">
@@ -165,6 +163,10 @@ export function Sourcing({ draft, change, onNext }: {
     </Panel>}
     {error && <Feedback error>{error}</Feedback>}
     {status && <Feedback>{status}</Feedback>}
+    <div className="actions"><button type="button" className="button primary" onClick={() => {
+      try { parseQuantity(draft.quantity); onNext(); }
+      catch (issue) { setError(errorMessage(issue)); }
+    }}>Continue to quotation</button></div>
   </>;
 }
 

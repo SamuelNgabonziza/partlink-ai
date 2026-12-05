@@ -30,6 +30,7 @@ export function ProfileMenu({ identity }: { identity: WorkspaceIdentity }) {
         {identity.accountType && <small>{identity.accountType}</small>}
       </div>
       <a href="/account/workspace#overview" onClick={close}>Workspace</a>
+      <a href="/account/workspace#history" onClick={close}>History</a>
       <Link href="/account#profile" prefetch={false} onClick={close}>Profile</Link>
       <a href="/account/workspace#settings" onClick={close}>Settings</a>
       <Link href="/guest" prefetch={false} onClick={close}>Guest workspace</Link>

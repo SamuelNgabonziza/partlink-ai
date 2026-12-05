@@ -16,8 +16,8 @@ import { AppearancePicker } from "./appearance";
 import { Empty, Feedback, Panel, errorMessage } from "./ui";
 import "../app/sync.css";
 
-export function AccountWorkspace({ owner, account, displayName, workspaceLabel, accountMenu }: {
-  owner: string; account: string; displayName: string; workspaceLabel: string; accountMenu: ReactNode;
+export function AccountWorkspace({ owner, account, experience, workspaceLabel, accountMenu }: {
+  owner: string; account: string; experience: "Consumer" | "Technician" | "Supplier" | null; workspaceLabel: string; accountMenu: ReactNode;
 }) {
   const [store] = useState(() => createSyncStore(owner));
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.serverSnapshot);
@@ -114,19 +114,19 @@ export function AccountWorkspace({ owner, account, displayName, workspaceLabel, 
     <p><Link href="/guest" prefetch={false}>Continue to guest workspace</Link></p></main>;
 
   const heading = <section className="sync-banner" aria-label="Account synchronization">
-    <div><strong>{displayName}</strong><small>{workspaceLabel}</small>
-      <span role="status">{state.syncing ? "Synchronizing…" : !state.ready ? (state.message ? "Device storage unavailable" : "Preparing device storage…") :
+    <div><span role="status">{state.syncing ? "Synchronizing…" : !state.ready ? (state.message ? "Device storage unavailable" : "Preparing device storage…") :
         state.queue.length ? state.queue.length + " pending " + (state.queue.length === 1 ? "change" : "changes") :
           state.readFailed ? "Cloud history unavailable" : !state.loaded ? "Loading cloud history…" : "No pending changes"}</span>
     </div>
-    <a className="button secondary" href="/account/workspace#settings">Sync settings</a>
-    {state.message && <span role="status">{state.message}</span>}
+    <a href="/account/workspace#settings">Sync settings</a>
+    {state.message && state.message !== "Saved to cloud." && <span className="sync-detail" role="status">{state.message}</span>}
     {notice && <span role="alert">{notice}</span>}
   </section>;
 
   const historyMessage = state.readFailed ? "Cloud history is unavailable. Refresh when connected." :
     !state.loaded ? "Loading cloud history…" : "";
   const controls = <div className="stack">
+    {state.message === "Saved to cloud." && <Feedback>{state.message}</Feedback>}
     <div className="grid two">
       <Panel title="Synchronization" description="Save changes explicitly. Setup on this device controls automatic retry.">
         <label className="check"><input type="checkbox" checked={state.enabled} disabled={!state.ready}
@@ -179,7 +179,7 @@ export function AccountWorkspace({ owner, account, displayName, workspaceLabel, 
       }
       return true;
     }} account={{
-      banner: heading, settings: controls, canSave: state.ready, label: workspaceLabel,
+      banner: heading, settings: controls, canSave: state.ready, label: workspaceLabel, experience,
       assessed: id => {
         const item = retained.get("repair/" + id);
         return Boolean(item && "assessed" in item && item.assessed);
@@ -187,6 +187,12 @@ export function AccountWorkspace({ owner, account, displayName, workspaceLabel, 
       base: id => base("repair", id),
       save: (job, version, assessed) => queue("repair", job.id, version, repairPayload(job, assessed)),
       saveDevice,
+      repairStatus: id => {
+        const key = recordRef("repair", id);
+        if (!retained.get(key)) return "";
+        const status = mark("repair", id);
+        return status === "Saved to cloud" ? "Saved to cloud." : status;
+      },
       deviceStatus: id => {
         if (!retained.get(recordRef("device", id))) return "";
         const status = mark("device", id);

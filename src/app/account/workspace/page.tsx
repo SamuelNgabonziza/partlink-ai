@@ -18,7 +18,7 @@ export default async function AccountWorkspacePage() {
   const identity = workspaceIdentity(user, record.profile.display_name);
   const workspaceLabel = identity.accountType && (identity.accountType !== "Supplier" || record.roles.includes("supplier"))
     ? identity.accountType + " workspace" : "Account workspace";
-  return <AccountWorkspace key={user.id} owner={user.id} account={user.email ?? identity.name} displayName={identity.name}
+  return <AccountWorkspace key={user.id} owner={user.id} account={user.email ?? identity.name} experience={identity.accountType}
     workspaceLabel={workspaceLabel}
     accountMenu={<ProfileMenu identity={identity} />} />;
 }

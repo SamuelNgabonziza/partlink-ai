@@ -1,5 +1,6 @@
 [data-workspace-hidden] .sync-protected { visibility: hidden; }
-.sync-banner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 16px; margin-bottom: 18px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); }
+.sync-banner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; padding: 7px 11px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font-size: .84rem; }
+.sync-detail { flex-basis: 100%; }
 .sync-banner small { display: block; color: var(--muted); overflow-wrap: anywhere; }
 .sync-banner [role="status"] { color: var(--muted); font-size: .875rem; }
 .sync-banner > div:first-child { min-width: 0; }

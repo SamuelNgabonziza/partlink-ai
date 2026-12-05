@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { trace } from "@opentelemetry/api";
 import { assistantInput, assistantOutput } from "../src/assistant/contracts.ts";
 import { createAssistantEngine } from "../src/assistant/engine.ts";
+import { configuredGuidanceAdapter } from "../src/assistant/gemini.ts";
 import { containsSensitiveText, makeAssistantLimiter, readAssistantBody, within } from "../src/assistant/endpoint.ts";
 import { demoCatalogue } from "../data/catalogue/demo.v1.ts";
 
@@ -110,6 +111,63 @@ test("bounded controlled adapter failure and timeout preserve local inference", 
     assert.equal(output.compatibility.verdict, "documented-compatible");
     assert.ok(performance.now() - started < 2500);
   }
+});
+
+test("Gemini requires explicit approval and only receives bounded guidance choices", async () => {
+  assert.equal(configuredGuidanceAdapter({ get GEMINI_API_KEY() { throw new Error("Key accessed before opt-in"); } }), undefined);
+  assert.equal(configuredGuidanceAdapter({ PARTLINK_ASSISTANT_PROVIDER: "gemini", GEMINI_API_KEY: "fixture-key" }), undefined);
+  assert.equal(configuredGuidanceAdapter({ PARTLINK_ASSISTANT_PROVIDER: "gemini-free-approved" }), undefined);
+
+  const calls = [];
+  const adapter = configuredGuidanceAdapter(
+    { PARTLINK_ASSISTANT_PROVIDER: "gemini-free-approved", GEMINI_API_KEY: "fixture-key" },
+    async (target, init) => {
+      calls.push({ target, init });
+      return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: '{"emphasis":"review-evidence"}' }] } }] });
+    },
+  );
+  const model = createAssistantEngine({ adapter });
+  const input = { message: "Check this Arcfield fit", task: "compatibility", ...wide };
+  assert.equal((await model.guide(input)).mode, "local");
+  assert.equal((await model.withSession(session(), () => model.guide({ ...input, privatePartId }))).mode, "local");
+  assert.equal((await model.withSession(session(), () => model.guide({ ...input, task: "catalogue" }))).mode, "local");
+  assert.equal(calls.length, 0);
+  const outcome = await model.withSession(session(), () => model.guide(input));
+  assert.equal(outcome.mode, "model-guidance");
+  assert.equal(outcome.compatibility.verdict, "documented-compatible");
+  assert.deepEqual(outcome.compatibility.evidence.map(row => row.url), ["/demo-evidence.txt"]);
+  assert.equal(calls[0].target, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent");
+  assert.equal(calls[0].init.headers["x-goog-api-key"], "fixture-key");
+  assert.equal(calls[0].init.redirect, "error");
+  assert.equal(calls[0].init.cache, "no-store");
+  assert.ok(calls[0].init.signal instanceof AbortSignal);
+  const body = JSON.parse(calls[0].init.body);
+  assert.equal(body.generationConfig.maxOutputTokens, 64);
+  assert.equal(body.tools, undefined);
+  for (const privateValue of ["fixture-key", "Arcfield", "wide", "demo-t201", privatePartId]) {
+    assert.ok(!calls[0].init.body.includes(privateValue));
+    if (privateValue === "fixture-key") assert.ok(!JSON.stringify(outcome).includes(privateValue));
+  }
+});
+
+test("provider quotas, capped bodies and unavailable responses leave deterministic guidance usable", async () => {
+  let calls = 0;
+  const adapter = configuredGuidanceAdapter(
+    { PARTLINK_ASSISTANT_PROVIDER: "gemini-free-approved", GEMINI_API_KEY: "fixture-key" },
+    async () => {
+      calls++;
+      if (calls === 1) return Response.json({ error: "unavailable" }, { status: 429 });
+      if (calls === 2) return new Response('{"message":"' + "x".repeat(8200) + '"}');
+      return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: '{"emphasis":"unapproved","extra":1}' }] } }] });
+    },
+  );
+  const model = createAssistantEngine({ adapter });
+  for (let i = 0; i < 13; i++) {
+    const result = await model.withSession(session(), () => model.guide({ ...wide, message: "Check fit", task: "compatibility" }));
+    assert.equal(result.mode, "local");
+    assert.equal(result.compatibility.verdict, "documented-compatible");
+  }
+  assert.equal(calls, 12);
 });
 
 test("private assistant data stays out of host OpenTelemetry spans", async () => {

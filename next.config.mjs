@@ -2,7 +2,7 @@
 const config = {
   poweredByHeader: false,
   devIndicators: false,
-  serverExternalPackages: ["genkit", "@genkit-ai/next"],
+  serverExternalPackages: ["genkit"],
   logging: { serverFunctions: false, incomingRequests: { ignore: [/^\/auth\/(?:callback|confirm)(?:[/?]|$)/] } },
   async headers() {
     return [{

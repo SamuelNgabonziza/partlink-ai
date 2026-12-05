@@ -73,3 +73,18 @@ test("the transport rejects untrusted requests and binds private actions to the 
   expect(unavailable).toMatchObject({ provenance: "unavailable", evidence: [] });
   expect(unavailable.part).toBeUndefined();
 });
+
+test("the assistant endpoint returns a bounded retry for excess guest requests", async ({ request, baseURL }) => {
+  const options = { headers: { origin: new URL(baseURL!).origin }, data: { message: "Find Arcfield A14" } };
+  let response;
+  for (let i = 0; i <= 24; i++) {
+    response = await request.post("/api/assistant", options);
+    if (response.status() === 429) break;
+    expect(response.status()).toBe(200);
+    await response.dispose();
+  }
+  expect(response?.status()).toBe(429);
+  const seconds = Number(response?.headers()["retry-after"]);
+  expect(seconds).toBeGreaterThan(0);
+  expect(seconds).toBeLessThanOrEqual(60);
+});

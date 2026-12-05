@@ -1,16 +1,18 @@
 import "server-only";
 
-import { appRoute } from "@genkit-ai/next";
-import { NextRequest } from "next/server";
 import { assistantInput, assistantOutput } from "../../../assistant/contracts";
 import { clientKey, containsSensitiveText, EndpointError, expectedOrigin, makeAssistantLimiter, readAssistantBody, within } from "../../../assistant/endpoint";
 import { createAssistantEngine } from "../../../assistant/engine";
+import { configuredGuidanceAdapter } from "../../../assistant/gemini";
 import { verifyAssistantAccount } from "../../../assistant/server-access";
 import { uuid } from "../../../sync/contracts";
 
 export const runtime = "nodejs";
-const engine = createAssistantEngine();
-const guide = appRoute(engine.guide);
+const adapter = configuredGuidanceAdapter({
+  PARTLINK_ASSISTANT_PROVIDER: process.env.PARTLINK_ASSISTANT_PROVIDER,
+  get GEMINI_API_KEY() { return process.env.GEMINI_API_KEY; },
+});
+const engine = createAssistantEngine(adapter ? { adapter } : undefined);
 const limited = makeAssistantLimiter();
 const headers = { "Cache-Control": "private, no-store", Vary: "Cookie, X-PartLink-Account", "X-Content-Type-Options": "nosniff" };
 function reply(payload: unknown, status = 200, retry?: number) {
@@ -37,11 +39,8 @@ export async function POST(request: Request) {
     const accountWait = accountId && limited("account:" + accountId, 30);
     if (accountWait) return reply({ error: "Too many account requests. Wait a moment before trying again." }, 429, accountWait);
     const data = account ? incoming.data : { ...incoming.data, privatePartId: undefined, requestId: undefined };
-    // Do not forward browser headers, account secrets, or streaming requests to the Genkit adapter.
-    const payload = new NextRequest(request.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data }) });
-    const result = await within(engine.withSession({ signal: deadline, ...(account ? { account } : {}) }, () => guide(payload)), deadline);
-    if (!result.ok) return reply({ error: "PartLink couldn’t complete this step. Review the fields or use the repair workspace." }, result.status >= 500 ? 502 : 422);
-    const validated = assistantOutput.safeParse((await within(result.json(), deadline) as { result?: unknown }).result);
+    const result = await within(engine.withSession({ signal: deadline, ...(account ? { account } : {}) }, () => engine.guide(data)), deadline);
+    const validated = assistantOutput.safeParse(result);
     if (!validated.success) return reply({ error: "The assistant could not verify its response. Use the repair workspace." }, 502);
     return reply({ result: validated.data });
   } catch (error) {

@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { INVALID_SPAN_CONTEXT, trace } from "@opentelemetry/api";
-import { genkit } from "genkit";
+import { annotateSchema, genkit, z as genkitZod } from "genkit";
 import { configureInstrumentation, disableGenkitOTelInitialization, setTelemetryServerUrl } from "genkit/tracing";
 import { z } from "zod";
 import { assistantInput, assistantOutput, alternativesOutput, clarificationOutput, compatibilityOutput,
@@ -12,11 +12,17 @@ import type { AssistantSession } from "./services.ts";
 
 const guidanceSchema = z.object({ emphasis: z.enum(["verify-id", "check-fit", "check-cost", "review-evidence"]) }).strict();
 type Emphasis = z.infer<typeof guidanceSchema>["emphasis"];
+function flowSchema(schema: z.ZodType, io: "input" | "output") {
+  // Genkit 1.x accepts a Zod 3 holder. Its patches and refinements run in PartLink's Zod 4 validators.
+  const json = z.toJSONSchema(schema, { target: "draft-7", io });
+  delete json.$schema;
+  return annotateSchema(genkitZod.unknown(), json);
+}
 
 // Callers supply a separately approved adapter. It sees only enums and numeric result counts.
 // It has no tools, account context, raw messages, evidence text, or authority over the result.
 export type GuidanceAdapter = {
-  kind: "approved" | "controlled-test";
+  kind: "live" | "controlled-test";
   guide(input: Readonly<{ task: Task; choices: readonly Emphasis[]; resultCount: number }>, signal: AbortSignal): Promise<unknown>;
 };
 
@@ -60,16 +66,23 @@ export function createAssistantEngine({ developer = false, adapter }: { develope
   const context = new AsyncLocalStorage<AssistantSession>();
   const session = () => context.getStore() ?? { signal: AbortSignal.timeout(6500) };
   type Work<Input, Output> = (input: Input, scope: AssistantSession) => Output | Promise<Output>;
+  const flowSchemas = (input: z.ZodType, output: z.ZodType) => ({
+    inputSchema: flowSchema(input, "input"),
+    outputSchema: flowSchema(output, "output"),
+  });
 
-  function defineRead<I extends z.ZodTypeAny, O extends z.ZodTypeAny>(task: Task, inputSchema: I, outputSchema: O,
+  function defineRead<I extends z.ZodType, O extends z.ZodType>(task: Task, inputSchema: I, outputSchema: O,
     work: Work<z.infer<I>, z.infer<O>>) {
-    const tool = ai.defineTool({ name: "partlink_" + task, description: descriptions[task], inputSchema, outputSchema },
+    const contract = flowSchemas(inputSchema, outputSchema);
+    const tool = ai.defineTool({ name: "partlink_" + task, description: descriptions[task], ...contract },
       async input => {
         const scope = session();
         scope.signal.throwIfAborted();
-        return await work(input, scope);
+        return outputSchema.parse(await work(inputSchema.parse(input), scope));
       });
-    return ai.defineFlow({ name: "partlink-" + task, inputSchema, outputSchema }, async input => await tool(input));
+    const flow = ai.defineFlow({ name: "partlink-" + task, ...contract }, async input => await tool(input));
+    // The registered tool validates its output with outputSchema before returning it.
+    return (input: z.input<I>) => flow(input) as Promise<z.output<O>>;
   }
 
   const lookup = assistantInput.pick({ message: true, ranking: true, task: true, modelId: true, partId: true,
@@ -91,7 +104,8 @@ export function createAssistantEngine({ developer = false, adapter }: { develope
     return { message, modelId, partId, privatePartId, configuration };
   }
 
-  const guide = ai.defineFlow({ name: "partlink-guide", inputSchema: assistantInput, outputSchema: assistantOutput }, async input => {
+  const guide = ai.defineFlow({ name: "partlink-guide", ...flowSchemas(assistantInput, assistantOutput) }, async request => {
+    const input = assistantInput.parse(request);
     const scope = session();
     const scopeInput = { ...input, privatePartId: scope.account ? input.privatePartId : undefined, requestId: scope.account ? input.requestId : undefined };
     const { message, modelId, ranking, partId, privatePartId, requestId, estimate } = scopeInput;
@@ -150,14 +164,17 @@ export function createAssistantEngine({ developer = false, adapter }: { develope
     if (privatePartId && result.compatibility?.part) result.actions.unshift({ kind: "private-part", label: "Review this private part in PartGraph",
       href: "/account/catalogue/" + encodeURIComponent(privatePartId), confirmation: false });
     result.actions = result.actions.slice(0, 5);
-    if (!adapter) return result;
+    if (!adapter || (adapter.kind === "live" && (!scope.account || privatePartId || requestId || ["catalogue", "offers", "estimate"].includes(task)))) {
+      return result;
+    }
     const choices: Emphasis[] = ["verify-id"];
-    if (result.compatibility?.evidence.length) choices.push("review-evidence");
+    if (result.compatibility?.evidence.length || result.alternatives?.rows.some(row => row.evidence.length)) choices.push("review-evidence");
     if (result.clarification?.question) choices.push("check-fit");
     if (result.estimate) choices.push("check-cost");
-    const timeout = AbortSignal.any([scope.signal, AbortSignal.timeout(500)]);
+    if (adapter.kind === "live" && choices.length < 2) return result;
+    const timeout = AbortSignal.any([scope.signal, AbortSignal.timeout(1200)]);
     const outcome = await boundedGuidance(adapter, { task, choices, resultCount: result.discovery?.rows.length ?? result.identification?.models.length ?? 0 }, timeout);
-    if (outcome.success && choices.includes(outcome.data.emphasis) && adapter.kind === "approved") {
+    if (outcome.success && choices.includes(outcome.data.emphasis) && adapter.kind === "live") {
       result.mode = "model-guidance";
       result.guidance = guidance[outcome.data.emphasis];
     }

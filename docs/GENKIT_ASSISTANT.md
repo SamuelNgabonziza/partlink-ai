@@ -29,7 +29,15 @@ Use Node 24 and the project's normal `npm ci` workflow. Run `npm run genkit:dev`
 
 The loopback development runtime has eight domain flows and the guide. Its inputs should be synthetic because the local Developer UI stores development traces under ignored `.genkit/`. It uses no Supabase account session or provider. The Next.js process disables Genkit reflection and uses a no-op tracer for assistant flows, including under a host-provided OpenTelemetry collector. [Genkit Developer UI](https://genkit.dev/docs/js/devtools/)
 
-The dependencies are Genkit and its official Next.js adapter `1.44.0`, Zod `3.25.76`, and the OpenTelemetry API `1.9.1` already used by Genkit. The Genkit CLI `1.46.0` is development-only. The server model interface accepts only enums and a result count and can select among predefined explanatory hints. No provider is configured. The assistant runs deterministic local guidance, so inference spend is $0. Test adapters simulate model failures and malformed output. [Genkit flows](https://genkit.dev/docs/js/flows/) · [Next.js integration](https://genkit.dev/docs/js/app-frameworks/nextjs/)
+Genkit `1.44.0` runs the existing flows. Zod `4.6.7` validates PartLink inputs and outputs. Genkit receives Draft 7 JSON Schemas generated from the same contracts. The Next.js route invokes the flow directly and owns the HTTP and error boundary. The OpenTelemetry API is `1.9.1`, and Genkit CLI `1.46.0` is development-only. [Genkit flows](https://genkit.dev/docs/js/flows/)
+
+## Pretrained provider readiness
+
+The default mode is **Local guidance**. The server accepts `PARTLINK_ASSISTANT_PROVIDER=gemini-free-approved` as an explicit operator opt-in. Set it only after confirming that the existing Gemini credential belongs to an eligible free-tier project without billing and that the model is available to that project. The existing `GEMINI_API_KEY` is read only after opt-in. The application uses Gemini 3.1 Flash-Lite at Google's fixed HTTPS API origin. The Developer UI always uses synthetic local guidance. [Gemini pricing and data use](https://ai.google.dev/gemini-api/docs/pricing) · [Gemini structured outputs](https://ai.google.dev/gemini-api/docs/structured-output)
+
+Model-assisted guidance runs only for a verified signed-in account with multiple eligible hints on public repair evidence. The provider receives the task enum, allowed hint enums, and a bounded result count. It receives no user message, account or part identifiers, private catalogue rows, sourcing requests, estimates, or tool permissions. A validated model reply can select one predefined hint. PartGraph determines the result and supporting evidence. Controlled test adapters leave the result labeled **Local guidance**. The local tests simulate transport responses with synthetic credentials.
+
+The transport uses one non-streaming request, a 64-token generation limit, an 8 KB response cap, a 1.2-second deadline, and a 12-attempt-per-minute limit per instance. Failed, throttled, timed-out, and invalid replies leave deterministic guidance available. The API key is sent as a header. The transport refuses redirects and bypasses caching. Account eligibility and live inference remain unverified.
 
 ## Verification
 
@@ -45,4 +53,20 @@ Desktop and mobile assistant screenshots are in `artifacts/phase9d/`. The deskto
 
 All 93 Node tests, lint, typecheck, and the Next.js production build passed. All 39 distinct Chromium scenarios passed across the standard run, two focused reruns, and two isolated PostgreSQL scenarios. The focused reruns verified the corrected supplier-name fixture and the assistant's account guard. The isolated sourcing checks covered offer selection, revoked access, RepairIQ transfer and History persistence.
 
-The runtime audit identified an older Windows `cross-spawn` advisory, patched in the lockfile at `7.1.2`. The current Genkit dependency set still includes Zod 3 and OpenTelemetry advisories. The application caps request sizes and collection counts before Zod, disables external tracing, and does not expose developer routes. Recheck the upstream dependency findings before production release. [Zod advisory](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) · [OpenTelemetry advisory](https://github.com/advisories/GHSA-45rx-2jwx-cxfr)
+## Phase 9D.1 dependency review
+
+The updated lockfile reports zero critical findings, with 6 high and 59 moderate findings in the runtime audit and 10 high and 59 moderate findings in the full audit. The four development-only high package entries are `genkit-cli`, `@genkit-ai/telemetry-server`, `@genkit-ai/tools-common`, and `@asteasolutions/zod-to-openapi`. These entries inherit the Zod finding through the developer tools. The Developer UI, reflection service, and trace collector bind to loopback. Keep these services local and use synthetic inputs.
+
+| Original high package entry | Reachability and resolution |
+| --- | --- |
+| `zod` | PartLink's request, response, and model validators now use `4.6.7`, above the advisory's fixed version of `4.6.6`. Genkit core still requires Zod 3 and retains a nested `3.25.76` with no compatible fix. The public assistant passes bounded, validated inputs to the existing Genkit actions through JSON Schema. The nested copies remain flagged. |
+| `@genkit-ai/next` | The package and its inherited findings were removed. The application route performs its own session, deadline, output validation, and safe error handling. |
+| `@genkit-ai/core` | This is an inherited finding through nested Zod and OpenTelemetry. Keep the request byte and collection bounds, Genkit tracing disabled, and development interfaces outside the deployed app. |
+| `@opentelemetry/propagator-jaeger` | Genkit's runtime tree includes `1.25.1`. The advisory requires active Jaeger propagation. PartLink registers no Jaeger propagator and disables Genkit instrumentation and telemetry export in production. Keep host-side tracing on the default W3C propagators. The compatible upstream dependency range excludes the patched `2.9.0`. |
+| `@opentelemetry/sdk-trace-node` | The pinned 1.x SDK inherits the affected Jaeger path and other OpenTelemetry findings. No supported patch within Genkit's pinned stack reaches Jaeger `2.9.0`. Review the host telemetry setup before deployment and re-audit when Genkit publishes a supported upgrade. |
+
+The new audit also categorizes `genkit` and `@genkit-ai/ai` as high through inherited findings. The accompanying `uuid` advisory is moderate and requires affected UUID operations with a supplied buffer. Assistant requests supply neither UUID output buffers nor model plugins to Genkit. npm proposes major downgrades for some inherited findings. The checkpoint retains supported versions of Genkit and its CLI. [Zod advisory](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) · [OpenTelemetry advisory](https://github.com/advisories/GHSA-45rx-2jwx-cxfr) · [UUID advisory](https://github.com/advisories/GHSA-w5hq-g745-h8pq)
+
+The reviewed application entry points were the [assistant POST boundary](../src/app/api/assistant/route.ts#L22), [Genkit initialization](../src/assistant/engine.ts#L51), and [provider transport](../src/assistant/gemini.ts#L20).
+
+Phase 9D.1 passed 95 unit tests, 14 focused Chromium scenarios, lint, typecheck, and the production build. The browser scenarios covered the guest repair, the HTTP `429` response and bounded retry, private catalogue isolation, signed-in repair and synchronization, and supplier workflows backed by isolated PostgreSQL. The Developer UI listed nine structured actions and ran the synthetic guide in local mode. The production-mode developer route returned `404`. A scan of 56 built browser chunks found no synthetic credential or provider markers.

@@ -17,9 +17,15 @@ export function within<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 export async function readAssistantBody(request: Request, signal: AbortSignal) {
-  const length = request.headers.get("content-length");
-  if (length && (!/^\d+$/.test(length) || Number(length) > maxAssistantBytes)) throw new EndpointError(413, "The request is too large.");
-  const reader = request.body?.getReader();
+  const parsed = await readBoundedJson(request, signal, maxAssistantBytes);
+  if (!boundedFields(parsed)) throw new EndpointError(422, "Use at most 18 configuration details and 24 confirmed preferences.");
+  return parsed;
+}
+
+export async function readBoundedJson(message: Request | Response, signal: AbortSignal, maxBytes: number) {
+  const length = message.headers.get("content-length");
+  if (length && (!/^\d+$/.test(length) || Number(length) > maxBytes)) throw new EndpointError(413, "The message is too large.");
+  const reader = message.body?.getReader();
   if (!reader) throw new EndpointError(400, "Enter a repair question.");
   let text = "";
   let size = 0;
@@ -27,13 +33,9 @@ export async function readAssistantBody(request: Request, signal: AbortSignal) {
   try {
     for (;;) {
       const next = await within(reader.read(), signal);
-      if (next.done) {
-        const parsed: unknown = JSON.parse(text + decoder.decode());
-        if (!boundedFields(parsed)) throw new EndpointError(422, "Use at most 18 configuration details and 24 confirmed preferences.");
-        return parsed;
-      }
+      if (next.done) return JSON.parse(text + decoder.decode()) as unknown;
       size += next.value.byteLength;
-      if (size > maxAssistantBytes) throw new EndpointError(413, "The request is too large.");
+      if (size > maxBytes) throw new EndpointError(413, "The message is too large.");
       text += decoder.decode(next.value, { stream: true });
     }
   } catch (error) {

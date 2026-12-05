@@ -5,10 +5,11 @@ import { accountProfile, requireAccount } from "../../../auth/server";
 import { workspaceIdentity } from "../../../auth/workspace-identity";
 import { AccountWorkspace } from "../../../components/account-workspace";
 import { ProfileMenu } from "../../../components/profile-menu";
+import { readDemoHandoff } from "../../../workflow/demo-handoff";
 
 export const metadata: Metadata = { title: "Account workspace | PartLink AI" };
 
-export default async function AccountWorkspacePage() {
+export default async function AccountWorkspacePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { auth, user } = await requireAccount();
   const record = await accountProfile(auth.client, user);
   if (!record) return <main className="content"><h1>Account workspace</h1>
@@ -18,7 +19,9 @@ export default async function AccountWorkspacePage() {
   const identity = workspaceIdentity(user, record.profile.display_name);
   const workspaceLabel = identity.accountType && (identity.accountType !== "Supplier" || record.roles.includes("supplier"))
     ? identity.accountType + " workspace" : "Account workspace";
-  return <AccountWorkspace key={user.id} owner={user.id} account={user.email ?? identity.name} experience={identity.accountType}
+  const initialRepair = readDemoHandoff(await searchParams);
+  return <AccountWorkspace key={user.id + JSON.stringify(initialRepair ?? null)} owner={user.id} account={user.email ?? identity.name} experience={identity.accountType}
+    initialRepair={initialRepair}
     workspaceLabel={workspaceLabel}
     accountMenu={<ProfileMenu identity={identity} />} />;
 }

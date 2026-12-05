@@ -70,15 +70,16 @@ type AccountControls = {
   renderHistory: (open: (job: SavedJob) => void, start: () => void) => ReactNode;
 };
 
-export function RepairWorkspace({ data, error, update, account, accountMenu }: {
+export function RepairWorkspace({ data, error, update, account, accountMenu, initialRepair }: {
   data: WorkspaceData; error: string; update: typeof updateWorkspace; account?: AccountControls; accountMenu?: ReactNode;
+  initialRepair?: RepairDraft | undefined;
 }) {
   const baseRevision = useRef(0);
-  const [view, setView] = useState<View>("dashboard");
-  const [step, setStep] = useState<Step>(0);
-  const [furthest, setFurthest] = useState<Step>(0);
-  const [fitChecked, setFitChecked] = useState(false);
-  const [draft, setDraft] = useState(() => newRepair());
+  const [view, setView] = useState<View>(initialRepair ? "job" : "dashboard");
+  const [step, setStep] = useState<Step>(initialRepair ? 2 : 0);
+  const [furthest, setFurthest] = useState<Step>(initialRepair ? 2 : 0);
+  const [fitChecked, setFitChecked] = useState(Boolean(initialRepair));
+  const [draft, setDraft] = useState(() => initialRepair ?? newRepair());
   const [calculation, setCalculation] = useState<{
     quote: RepairDraft["quote"];
     quantity: RepairDraft["quantity"];
@@ -194,8 +195,8 @@ export function RepairWorkspace({ data, error, update, account, accountMenu }: {
     setDraft(previous => ({ ...previous, ...patch }));
   }
 
-  function changeFit(patch: Partial<RepairDraft>) {
-    setFitChecked(false);
+  function changeFit(patch: Partial<RepairDraft>, reassess = false) {
+    setFitChecked(reassess);
     setDraft(previous => ({
       ...previous, ...patch,
       enquiry: "", offers: [], selectedOfferId: "", quote: newRepair(previous.currency).quote,

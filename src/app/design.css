@@ -125,6 +125,8 @@ button.module-card:hover { border-color: var(--control); background: var(--subtl
 .quote-selection strong { color: var(--ink); }
 .fit-panel .disclosure { overflow-x: auto; }
 .fit-panel button.primary { margin-top: 8px; }
+.graph-question { padding: 12px; border: 1px solid var(--line); border-inline-start: 3px solid light-dark(#5543a0, #bba8ff); border-radius: 8px; background: var(--info-soft); }
+.graph-question > strong { color: var(--info-ink); }
 @media (max-width: 490px) {
   .overview-board { grid-template-columns: minmax(0,1fr); }
   .repair-heading { flex-direction: column; }

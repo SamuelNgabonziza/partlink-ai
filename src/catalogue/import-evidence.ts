@@ -1,6 +1,6 @@
 import type { Catalogue, Configuration } from "./types.ts";
 import type { ReviewedPart } from "./import-contract.ts";
-import { createCompatibilityEngine } from "../compatibility/engine.ts";
+import { createPartGraph } from "../compatibility/part-graph.ts";
 
 const whole = (value: string) => value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 
@@ -20,23 +20,25 @@ export function evidenceForImport(part: Pick<ReviewedPart, "manufacturer" | "mod
   ));
   if (!components.length) return null;
   const modelVariants = trusted.variants.filter(item => item.modelId === model.id);
-  const assertions = trusted.assertions.filter(item => item.partId === selected.id && modelVariants.some(v => v.id === item.variantId));
-  if (!assertions.length) return null;
+  const replacements = trusted.parts.filter(item => item.manufacturerId === manufacturer.id && item.componentId === selected.componentId);
+  const assertions = trusted.assertions.filter(item => replacements.some(replacement => replacement.id === item.partId) &&
+    modelVariants.some(v => v.id === item.variantId));
+  if (!assertions.some(item => item.partId === selected.id)) return null;
   const variants = modelVariants.filter(v => assertions.some(item => item.variantId === v.id));
   const fields = model.fields.filter(field => variants.some(v => v.conditions.some(condition => condition.fieldId === field.id)));
   const catalogue: Catalogue = {
     schemaVersion: 1, revisionId: trusted.revisionId, revisions: trusted.revisions, manufacturers,
     families: families.filter(family => family.id === model.familyId), models: [{ ...model, fields }], variants,
-    components, parts, assertions,
+    components, parts: replacements.filter(item => assertions.some(assertion => assertion.partId === item.id)), assertions,
     sources: trusted.sources.filter(source => assertions.some(assertion => assertion.citations.some(citation => citation.sourceId === source.id))),
   };
-  return { catalogue, modelId: model.id, partId: selected.id, fields };
+  return { catalogue, modelId: model.id, partId: selected.id, componentId: selected.componentId, fields };
 }
 
 export type ImportEvidence = NonNullable<ReturnType<typeof evidenceForImport>>;
 
 export function evaluateImportedFit(evidence: ImportEvidence, configuration: Configuration, asOf: string) {
-  return createCompatibilityEngine(evidence.catalogue, { asOf, audience: "public" }).evaluate({
+  return createPartGraph(evidence.catalogue, { asOf, audience: "public" }).evaluate({
     modelId: evidence.modelId, partId: evidence.partId, configuration,
   });
 }

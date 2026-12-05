@@ -1,5 +1,5 @@
-import { createCompatibilityEngine } from "../compatibility/engine.ts";
 import type { CompatibilityQuery } from "../compatibility/engine.ts";
+import { createPartGraph } from "../compatibility/part-graph.ts";
 import { catalogue, describeModel } from "./demo-catalogue.ts";
 import { parseQuantity } from "./quotation.ts";
 import type { RepairDraft } from "./repair-draft.ts";
@@ -8,10 +8,18 @@ export { catalogue, describeModel } from "./demo-catalogue.ts";
 export { newRepair } from "./repair-draft.ts";
 export type { RepairDraft } from "./repair-draft.ts";
 
-let engine: ReturnType<typeof createCompatibilityEngine> | undefined;
+export const demoEvidenceDate = "2026-12-05";
+let engine: ReturnType<typeof createPartGraph> | undefined;
+function graph() {
+  return engine ??= createPartGraph(catalogue, { asOf: demoEvidenceDate, audience: "public" });
+}
+
 export function evaluateDemoFit(query: CompatibilityQuery) {
-  engine ??= createCompatibilityEngine(catalogue, { asOf: "2026-11-28", audience: "public" });
-  return engine.evaluate(query);
+  return graph().evaluate(query);
+}
+
+export function assessDemoFit(query: CompatibilityQuery, componentId: string, skipped?: readonly string[]) {
+  return graph().assess(query, componentId, skipped);
 }
 
 export const verdictLabels = {

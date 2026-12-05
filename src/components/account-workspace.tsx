@@ -11,13 +11,15 @@ import { sessionBoundary } from "../auth/session-boundary";
 import { readPayload, recordRef, repairPayload } from "../sync/contracts";
 import type { Kind, StoredJobPayload, SyncPayload } from "../sync/contracts";
 import { verdictLabels } from "../workflow/repair";
+import type { RepairDraft } from "../workflow/repair-draft";
 import { RepairWorkspace } from "./workspace";
 import { AppearancePicker } from "./appearance";
 import { Empty, Feedback, Panel, errorMessage } from "./ui";
 import "../app/sync.css";
 
-export function AccountWorkspace({ owner, account, experience, workspaceLabel, accountMenu }: {
+export function AccountWorkspace({ owner, account, experience, workspaceLabel, accountMenu, initialRepair }: {
   owner: string; account: string; experience: "Consumer" | "Technician" | "Supplier" | null; workspaceLabel: string; accountMenu: ReactNode;
+  initialRepair?: RepairDraft | undefined;
 }) {
   const [store] = useState(() => createSyncStore(owner));
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.serverSnapshot);
@@ -172,7 +174,7 @@ export function AccountWorkspace({ owner, account, experience, workspaceLabel, a
   </div>;
 
   return <div className="sync-protected">
-    <RepairWorkspace data={data} error="" accountMenu={accountMenu} update={apply => {
+    <RepairWorkspace data={data} error="" accountMenu={accountMenu} initialRepair={initialRepair} update={apply => {
       const next = apply(data);
       if (state.enabled && preferences.remember && next.recent[0] && next.recent[0] !== data.recent[0]) {
         act(() => saveDevice(next.recent[0]!));

@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { openDisclosure } from "./disclosures";
 
 async function signIn(page: Page, user: string) {
   await page.goto("/auth/sign-in");
@@ -59,11 +60,17 @@ test("review an import and find it in PartVision without treating a listing as f
   await page.getByRole("region", { name: "PartVision · Private catalogue" })
     .getByRole("link", { name: "Check in PartGraph AX-T14-201" }).click();
   await expect(page.getByLabel("Touchpad connector")).toHaveValue("");
+  const evidenceBackedPrivateHref = new URL(page.url()).pathname;
   await page.getByRole("button", { name: "Check compatibility" }).click();
   await expect(page.getByText("Conditional compatibility", { exact: true })).toBeVisible();
   await page.getByLabel("Touchpad connector").selectOption("wide");
   await page.getByRole("button", { name: "Check compatibility" }).click();
   await expect(page.getByText("Documented compatible", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Compare simulated offers in PartRadar" }).click();
+  await expect(page.getByRole("heading", { name: "Compare your options", exact: true })).toBeVisible();
+  await openDisclosure(page, "Write a message to a supplier");
+  await page.getByRole("button", { name: "Generate enquiry" }).click();
+  await expect(page.getByLabel("Editable enquiry")).toHaveValue(/AX-T14-201/);
 
   await page.goto("/account/workspace#repair/identify");
   await page.getByLabel("Model, part number or request").fill("AX-T14-299");
@@ -88,5 +95,8 @@ test("review an import and find it in PartVision without treating a listing as f
     await expect(other.getByText("There are no reviewed records to display.")).toBeVisible();
     await other.goto(privateHref);
     await expect(other.getByText("WW-TP-15", { exact: false })).toHaveCount(0);
+    await other.goto(evidenceBackedPrivateHref);
+    await expect(other.getByRole("heading", { name: "PartGraph · Private part check" })).toHaveCount(0);
+    await expect(other.getByRole("link", { name: "Compare simulated offers in PartRadar" })).toHaveCount(0);
   } finally { await guest.close(); }
 });

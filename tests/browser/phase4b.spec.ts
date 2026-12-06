@@ -29,8 +29,11 @@ test("typing before hydration keeps the query local and preserves it until searc
     await expect(page.getByRole("button", { name: "Search", exact: true })).toBeDisabled();
     await lookup.press("Enter");
     await expect(lookup).toHaveValue("Arcfield A14");
+    await openDisclosure(page, "Explore PartLink tools and local activity");
+    await expect(page.getByRole("button", { name: /^PartVision/ })).toHaveCount(0);
     unblock();
     await expect(page.getByRole("button", { name: "Search", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: /^PartVision/ })).toBeVisible();
     await expect(lookup).toHaveValue("Arcfield A14");
     await lookup.press("Enter");
     await expect(page.getByRole("button", { name: "Confirm Arcfield A14", exact: true })).toBeVisible();

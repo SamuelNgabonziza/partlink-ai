@@ -66,3 +66,34 @@ In the local workspace sync journey, the page recorded three successful reads, f
 ## Release recommendation
 
 Hold production deployment. Rotate the disclosed Supabase Auth Admin credential and complete a fresh hosted email sign-in and cross-context workspace run with cleanup. Verify live Google sign-in separately. Obtain authorized deployment metadata for telemetry and review the two remaining high-severity advisory paths in the intended runtime. The measured mobile readiness also remains above target. The submission draft is ready for team details, judge-access confirmation and the owner's approval. No deployment or entry was submitted.
+
+## Final clearance follow-up · 6 December 2026
+
+The application uses a Supabase publishable key and verified sessions. Its runtime has no dependency on the disclosed Auth Admin verification secret. The operator can match the exact secret against the relevant Supabase dashboard row with two masked prompts, then verify denial after revoking that row. The helper performs a read-only Auth Admin request over HTTPS to the fixed project and reports status only. A synthetic control returned HTTP 401. Revocation of the actual credential requires the operator's dashboard action and a check of that same credential.
+
+```powershell
+powershell -NoProfile -File scripts/check-supabase-secret.ps1 -Mode Match
+powershell -NoProfile -File scripts/check-supabase-secret.ps1 -Mode Revoked
+```
+
+If a separate service uses the exact matched secret, replace it in that service before revoking it. The existing masked workspace verification runner accepts a replacement through its local prompt. [Supabase key management](https://supabase.com/docs/guides/getting-started/api-keys)
+
+The current npm registry still lists Genkit 1.44.0, Genkit CLI 1.46.0 and Zod 3.25.76 as the latest compatible versions for the reviewed paths. The final audit still has nine unique advisories, two high-severity advisories and no critical findings. The nested Zod finding is bounded at the public request layer and no compatible Genkit or Zod 3 update was available. The local application disables Genkit telemetry initialization and reflection and suppresses action spans. Vercel again denied access to deployment environment metadata. Host-level use of Jaeger or vulnerable Baggage handling remains a release gate. The other inherited advisories retain the exposure and mitigations in the table above. [Genkit releases](https://github.com/genkit-ai/genkit/releases) · [Vercel tracing](https://vercel.com/docs/tracing/instrumentation)
+
+The existing public deployment redirected a signed-out workspace visitor to sign-in. Google OAuth sent the expected PartLink callback and S256 PKCE challenge through Supabase, which redirected to Google's account prompt with the correct Supabase callback. The check ended before account authentication. A fresh hosted authenticated browser run, signed-in workflow checks and cleanup remain pending. The existing Gemini credential remains in ignored local configuration, the provider opt-in is unset, and the candidate uses Local guidance.
+
+The startup profile showed substantial work after first paint and before the Search control hydrates. The candidate omits the collapsed tools and activity content from initial rendering. It keeps the typed-input activation gate and loads the disclosure from the bundled code when opened, including when the user opened it before hydration. No new request is required to open the tools.
+
+Three more cold-cache mobile samples at the same 360 × 800 viewport, 1.6 Mbps, 150 ms latency and 4× CPU slowdown measured the following medians. These runs were taken at different times on the same local machine.
+
+| Metric | Prior candidate | Clearance candidate |
+| --- | ---: | ---: |
+| Initial HTML transfer | 6,336 B | 5,589 B |
+| First contentful paint | 1.05 s | 2.60 s |
+| Search ready | 4.88 s | 7.06 s |
+| First candidate visible | 6.38 s | 8.04 s |
+| Search submission to result | 0.97 s | 0.85 s |
+
+The initial HTML recorded a 12% reduction. The measurements do not establish an improvement in end-to-end readiness. Client JavaScript remains at 54 chunks, with 413,803 gzip bytes across them. The three-second target remains open.
+
+The final production build, typecheck, lint, 99 unit tests and 19 targeted Chromium scenarios passed. Coverage included pre-hydration typed input and opening the deferred disclosure, offline repair recovery, Nunito, sign-in and onboarding fixtures, assistant authorization, and loopback OAuth PKCE. The browser build scan found none of the server-side provider or Auth Admin configuration markers. The credential, hosted browser and deployment telemetry gates remain open.

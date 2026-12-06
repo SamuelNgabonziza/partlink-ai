@@ -390,7 +390,8 @@ function Dashboard({ account, canSupply, data, ranking, onStart, onOpen, onModul
   heading: { current: HTMLHeadingElement | null };
   onHistory: () => void;
 }) {
-  const [toolsOpened, setToolsOpened] = useState(false);
+  const frequent = catalogue.manufacturers.filter(item => (data.manufacturerCounts[item.id] ?? 0) > 0)
+    .sort((first, second) => (data.manufacturerCounts[second.id] ?? 0) - (data.manufacturerCounts[first.id] ?? 0));
   const completed = familiarRepair(catalogue, ranking);
   return <>
     <section className="overview-hero premium-hero">
@@ -434,30 +435,18 @@ function Dashboard({ account, canSupply, data, ranking, onStart, onOpen, onModul
         <button className="button quiet" onClick={onHistory}>View history <ArrowRight size={16} aria-hidden /></button>
       </Panel>
     </div>}
-    <details className="disclosure workspace-tools" ref={details => {
-      if (details?.open) setToolsOpened(true);
-    }} onToggle={event => {
-      if (event.currentTarget.open) setToolsOpened(true);
-    }}>
+    <details className="disclosure workspace-tools">
       <summary>Explore PartLink tools{!account && " and local activity"}</summary>
-      {toolsOpened && <>
-        <ModuleCards onOpen={onModule} />
-        {!account && <DashboardActivity data={data} />}
-      </>}
+      <ModuleCards onOpen={onModule} />
+      {!account && <Panel title="Activity" description="Local workspace totals.">
+        {data.preferences.remember ? <dl className="activity-stats">
+          <div><dt>Confirmations</dt><dd>{Object.values(data.manufacturerCounts).reduce((sum, count) => sum + count, 0)}</dd></div>
+          <div><dt>Saved jobs</dt><dd>{data.jobs.length}</dd></div>
+          {frequent[0] && <div><dt>Most selected</dt><dd>{frequent[0].name}</dd></div>}
+        </dl> : <Empty>Activity appears after you turn on local history.</Empty>}
+      </Panel>}
     </details>
   </>;
-}
-
-function DashboardActivity({ data }: { data: WorkspaceData }) {
-  const mostSelected = catalogue.manufacturers.reduce<(typeof catalogue.manufacturers)[number] | undefined>((best, entry) =>
-    (data.manufacturerCounts[entry.id] ?? 0) > (best ? data.manufacturerCounts[best.id] ?? 0 : 0) ? entry : best, undefined);
-  return <Panel title="Activity" description="Local workspace totals.">
-    {data.preferences.remember ? <dl className="activity-stats">
-      <div><dt>Confirmations</dt><dd>{Object.values(data.manufacturerCounts).reduce((sum, count) => sum + count, 0)}</dd></div>
-      <div><dt>Saved jobs</dt><dd>{data.jobs.length}</dd></div>
-      {mostSelected && <div><dt>Most selected</dt><dd>{mostSelected.name}</dd></div>}
-    </dl> : <Empty>Activity appears after you turn on local history.</Empty>}
-  </Panel>;
 }
 
 function DashboardSearch({ onStart }: { onStart: (modelId?: string, query?: string, scan?: boolean) => void }) {

@@ -31,6 +31,9 @@ export function ProfileMenu({ identity }: { identity: WorkspaceIdentity }) {
       </div>
       <a href="/account/workspace#overview" onClick={close}>Workspace</a>
       <a href="/account/workspace#history" onClick={close}>History</a>
+      <Link href="/account/catalogue" prefetch={false} onClick={close}>CatalogAI</Link>
+      <Link href="/assistant" prefetch={false} onClick={close}>Repair assistant</Link>
+      <Link href="/account/sourcing" prefetch={false} onClick={close}>PartRadar requests</Link>
       <Link href="/account#profile" prefetch={false} onClick={close}>Profile</Link>
       <a href="/account/workspace#settings" onClick={close}>Settings</a>
       <Link href="/guest" prefetch={false} onClick={close}>Guest workspace</Link>

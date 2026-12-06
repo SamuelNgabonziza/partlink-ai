@@ -10,6 +10,41 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      catalogue_imports: {
+        Row: {
+          id: string
+          owner_id: string
+          manufacturer: string
+          model: string
+          part_number: string
+          category: string
+          attributes: Json
+          price: string | null
+          currency: string | null
+          availability: string | null
+          source_reference: string | null
+          source_label: string
+          rights: string
+          original_row: Json
+          created_at: string
+        }
+        Insert: {
+          manufacturer: string
+          model: string
+          part_number: string
+          category: string
+          attributes: Json
+          price?: string | null
+          currency?: string | null
+          availability?: string | null
+          source_reference?: string | null
+          source_label: string
+          rights: string
+          original_row: Json
+        }
+        Update: never
+        Relationships: []
+      }
       account_roles: {
         Row: {
           assigned_at: string
@@ -404,45 +439,63 @@ export type Database = {
       }
       sourcing_requests: {
         Row: {
+          budget_minor: number | null
+          collaboration: boolean
           component: string
           created_at: string
           device_model: string
           fulfillment_area: string | null
           id: string
+          manufacturer: string | null
           opened_at: string | null
           owner_id: string
           part_number: string | null
           quantity: number
+          quote_currency: string
           scope: string
+          specifications: Json
           status: string
+          training: boolean
           updated_at: string
         }
         Insert: {
+          budget_minor?: number | null
+          collaboration?: boolean
           component: string
           created_at?: string
           device_model: string
           fulfillment_area?: string | null
           id?: string
+          manufacturer?: string | null
           opened_at?: string | null
           owner_id?: string
           part_number?: string | null
           quantity?: number
+          quote_currency?: string
           scope: string
+          specifications?: Json
           status?: string
+          training?: boolean
           updated_at?: string
         }
         Update: {
+          budget_minor?: number | null
+          collaboration?: boolean
           component?: string
           created_at?: string
           device_model?: string
           fulfillment_area?: string | null
           id?: string
+          manufacturer?: string | null
           opened_at?: string | null
           owner_id?: string
           part_number?: string | null
           quantity?: number
+          quote_currency?: string
           scope?: string
+          specifications?: Json
           status?: string
+          training?: boolean
           updated_at?: string
         }
         Relationships: [
@@ -461,17 +514,25 @@ export type Database = {
           condition: string
           created_at: string
           currency: string
+          delivery_days: number | null
+          evidence_note: string | null
           expires_at: string | null
           id: string
           manual_source: string | null
           observed_at: string
+          offered_manufacturer: string | null
+          offered_part: string | null
+          offered_specifications: Json
           origin: string
           owner_id: string
           quantity: number
           request_id: string
+          response: string
           simulated: boolean
           status: string
           supplier_id: string | null
+          supplier_label: string | null
+          transport_minor: number
           unit_price_minor: number
           updated_at: string
         }
@@ -480,17 +541,25 @@ export type Database = {
           condition: string
           created_at?: string
           currency?: string
+          delivery_days?: number | null
+          evidence_note?: string | null
           expires_at?: string | null
           id?: string
           manual_source?: string | null
           observed_at?: string
+          offered_manufacturer?: string | null
+          offered_part?: string | null
+          offered_specifications?: Json
           origin: string
           owner_id: string
           quantity: number
           request_id: string
+          response?: string
           simulated?: boolean
           status?: string
           supplier_id?: string | null
+          supplier_label?: string | null
+          transport_minor?: number
           unit_price_minor: number
           updated_at?: string
         }
@@ -499,17 +568,25 @@ export type Database = {
           condition?: string
           created_at?: string
           currency?: string
+          delivery_days?: number | null
+          evidence_note?: string | null
           expires_at?: string | null
           id?: string
           manual_source?: string | null
           observed_at?: string
+          offered_manufacturer?: string | null
+          offered_part?: string | null
+          offered_specifications?: Json
           origin?: string
           owner_id?: string
           quantity?: number
           request_id?: string
+          response?: string
           simulated?: boolean
           status?: string
           supplier_id?: string | null
+          supplier_label?: string | null
+          transport_minor?: number
           unit_price_minor?: number
           updated_at?: string
         }
@@ -637,6 +714,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      manage_sourcing: {
+        Args: { command: Json }
+        Returns: string
+      }
       sync_workspace_record: {
         Args: {
           account: string

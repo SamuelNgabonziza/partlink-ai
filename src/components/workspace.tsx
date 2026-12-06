@@ -3,14 +3,15 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowRight, Bookmark, Camera, Check, Clock3, Laptop, LayoutGrid, Plus, Search, Settings, Wrench } from "lucide-react";
+import { ArrowRight, Bookmark, Camera, Check, Clock3, Compass, Laptop, LayoutGrid, Plus, Radar, Search, Settings, Wrench } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { catalogue, describeModel } from "../workflow/demo-catalogue.ts";
 import { newRepair } from "../workflow/repair-draft.ts";
 import type { RepairDraft } from "../workflow/repair-draft.ts";
 import type { identifyCandidates } from "../workflow/identification.ts";
-import { defaultRanking, learnCorrection } from "../workflow/part-adapt.ts";
-import type { RankingPreferences } from "../workflow/part-adapt.ts";
-import { calculateQuote, currencies, formatMoney, isCurrency, parseQuantity } from "../workflow/quotation.ts";
+import { defaultRanking, familiarRepair, learnCorrection, preferredConditions, rememberFeedback } from "../workflow/part-adapt.ts";
+import type { Feedback as AdaptFeedback, RankingPreferences } from "../workflow/part-adapt.ts";
+import { calculateQuote, currencies, formatMoney, isCurrency, parseMoney, parseQuantity } from "../workflow/quotation.ts";
 import { rememberDevice, saveRepair } from "../workflow/storage.ts";
 import type { Preferences, SavedJob, Workspace as WorkspaceData } from "../workflow/storage.ts";
 import { Identification } from "./identification";
@@ -21,6 +22,8 @@ import { Brand } from "./brand";
 import { ModuleCards } from "./module-cards";
 import type { ModuleId } from "./module-cards";
 import { loadRepairStage, RepairStage } from "./repair-stage";
+import { sourcingDraftLink } from "../workflow/sourcing-link.ts";
+import { updateAccountRanking, useAccountRanking } from "./use-part-adapt";
 
 const quoteStage = loadRepairStage(() => import("./quote-panel").then(module => module.QuotePanel));
 const sourcingStage = loadRepairStage(() => import("./sourcing").then(module => module.Sourcing));
@@ -58,6 +61,9 @@ export function Workspace({ accountMenu }: { accountMenu?: ReactNode }) {
 }
 
 type AccountControls = {
+  owner: string;
+  canSource: boolean;
+  canSupply: boolean;
   banner: ReactNode; settings: ReactNode; canSave: boolean; label: string;
   experience: "Consumer" | "Technician" | "Supplier" | null;
   base: (id: string) => number;
@@ -69,15 +75,16 @@ type AccountControls = {
   renderHistory: (open: (job: SavedJob) => void, start: () => void) => ReactNode;
 };
 
-export function RepairWorkspace({ data, error, update, account, accountMenu }: {
+export function RepairWorkspace({ data, error, update, account, accountMenu, initialRepair }: {
   data: WorkspaceData; error: string; update: typeof updateWorkspace; account?: AccountControls; accountMenu?: ReactNode;
+  initialRepair?: RepairDraft | undefined;
 }) {
   const baseRevision = useRef(0);
-  const [view, setView] = useState<View>("dashboard");
-  const [step, setStep] = useState<Step>(0);
-  const [furthest, setFurthest] = useState<Step>(0);
-  const [fitChecked, setFitChecked] = useState(false);
-  const [draft, setDraft] = useState(() => newRepair());
+  const [view, setView] = useState<View>(initialRepair ? "job" : "dashboard");
+  const [step, setStep] = useState<Step>(initialRepair ? 2 : 0);
+  const [furthest, setFurthest] = useState<Step>(initialRepair ? 2 : 0);
+  const [fitChecked, setFitChecked] = useState(Boolean(initialRepair));
+  const [draft, setDraft] = useState(() => initialRepair ?? newRepair());
   const [calculation, setCalculation] = useState<{
     quote: RepairDraft["quote"];
     quantity: RepairDraft["quantity"];
@@ -89,6 +96,8 @@ export function RepairWorkspace({ data, error, update, account, accountMenu }: {
   const [saveError, setSaveError] = useState("");
   const [searchSeed, setSearchSeed] = useState({ value: "", revision: 0 });
   const [partSuggestions, setPartSuggestions] = useState<string[]>([]);
+  const accountRanking = useAccountRanking(account?.owner);
+  const ranking = account ? accountRanking : data.ranking ?? defaultRanking;
   const title = useRef<HTMLHeadingElement>(null);
   const stage = useRef<HTMLHeadingElement>(null);
   const activeTitle = view === "history" ? "Repair history" : "Workspace settings";
@@ -137,12 +146,12 @@ export function RepairWorkspace({ data, error, update, account, accountMenu }: {
     requestAnimationFrame(() => stage.current?.focus());
   }
 
-  function startJob(modelId?: string, query = "", scan = false) {
+  function startJob(modelId?: string, query = "", scan = false, componentId?: string) {
     setJobId("");
     baseRevision.current = 0;
     setFitChecked(false);
     setPartSuggestions([]);
-    setDraft({ ...newRepair(data.preferences.currency, data.preferences.category), modelId: modelId ?? "" });
+    setDraft({ ...newRepair(data.preferences.currency, data.preferences.category), modelId: modelId ?? "", ...(componentId ? { componentId } : {}) });
     setSearchSeed(previous => ({ value: query, revision: previous.revision + 1 }));
     setFurthest(modelId ? 1 : 0);
     if (modelId) update(current => rememberDevice(current, modelId));
@@ -178,23 +187,32 @@ export function RepairWorkspace({ data, error, update, account, accountMenu }: {
       partId: candidates?.source === "typed" ? suggested?.id ?? "" : "" });
     // Return to a fresh fit check if the device is selected again.
     setFurthest(1);
-    update(current => {
-      const remembered = rememberDevice(current, modelId);
-      if (account || !current.ranking?.enabled || !candidates) return remembered;
-      const chosen = candidates.models.find(candidate => candidate.id === modelId);
-      const peers = candidates.models.filter(candidate => candidate.strength === chosen?.strength).map(candidate => candidate.id);
-      const ranking = learnCorrection(current.ranking, peers, modelId);
-      return ranking === current.ranking ? remembered : { ...remembered, ranking };
+    update(current => rememberDevice(current, modelId));
+    if (ranking.enabled) changeRanking(current => {
+      const chosen = candidates?.models.find(candidate => candidate.id === modelId);
+      const peers = candidates?.models.filter(candidate => candidate.strength === chosen?.strength).map(candidate => candidate.id) ?? [];
+      return rememberFeedback(learnCorrection(current, peers, modelId), { kind: "device", id: modelId });
     });
     goToStep(1);
+  }
+
+  function changeRanking(apply: (current: RankingPreferences) => RankingPreferences) {
+    return account ? updateAccountRanking(account.owner, apply) :
+      update(current => ({ ...current, ranking: apply(current.ranking ?? defaultRanking) }));
+  }
+
+  function recordFeedback(event: AdaptFeedback) {
+    if (!ranking.enabled) return;
+    const saved = changeRanking(current => rememberFeedback(current, event));
+    if (event.kind !== "question") setMessage(saved ? "PartAdapt feedback saved on this browser." : "PartAdapt feedback could not be saved.");
   }
 
   function changeDraft(patch: Partial<RepairDraft>) {
     setDraft(previous => ({ ...previous, ...patch }));
   }
 
-  function changeFit(patch: Partial<RepairDraft>) {
-    setFitChecked(false);
+  function changeFit(patch: Partial<RepairDraft>, reassess = false) {
+    setFitChecked(reassess);
     setDraft(previous => ({
       ...previous, ...patch,
       enquiry: "", offers: [], selectedOfferId: "", quote: newRepair(previous.currency).quote,
@@ -249,8 +267,14 @@ export function RepairWorkspace({ data, error, update, account, accountMenu }: {
     <aside className="sidebar">
       <Brand sidebar />
       <nav aria-label="Workspace navigation">
-        {navigation.map(({ id, icon: Icon, label }) => <button key={id} type="button" onClick={() => navigate(id)}
-          aria-current={view === id ? "page" : undefined}><Icon size={19} aria-hidden /><span>{label}</span></button>)}
+        {navigation.map(({ id, icon: Icon, label }) => <div className="workspace-nav-row" key={id}>
+          <button type="button" onClick={() => navigate(id)}
+            aria-current={view === id ? "page" : undefined}><Icon size={19} aria-hidden />
+            <span>{label}</span></button>
+          {id === "dashboard" && <Link href="/assistant" prefetch={false}><Compass size={19} aria-hidden /> <span>Assistant</span></Link>}
+          {id === "job" && (account?.canSource || account?.canSupply) &&
+            <Link href="/account/sourcing" prefetch={false}><Radar size={19} aria-hidden /> <span>{account.canSource ? "Sourcing" : "Inbox"}</span></Link>}
+        </div>)}
       </nav>
     </aside>
     <div className="app-body">
@@ -267,7 +291,7 @@ export function RepairWorkspace({ data, error, update, account, accountMenu }: {
         {error && <Feedback error>{error}</Feedback>}
         {message && !(view === "job" && visibleStep === 3) && <Feedback>{message}</Feedback>}
         {saveError && <Feedback error>{saveError}</Feedback>}
-        {view === "dashboard" && <Dashboard account={Boolean(account)} experience={account?.experience ?? null} data={data} onStart={startJob} onOpen={reopen} onModule={openModule} heading={title}
+        {view === "dashboard" && <Dashboard account={Boolean(account)} canSupply={Boolean(account?.canSupply)} data={data} ranking={ranking} onStart={startJob} onOpen={reopen} onModule={openModule} heading={title}
           onHistory={() => navigate("history")} />}
         {view === "history" && (account ? <AccountHistoryContent render={account.renderHistory} open={reopen} start={() => startJob()} /> : <History data={data} onOpen={reopen} onStart={() => startJob()} />)}
         {view === "settings" && account?.settings}
@@ -289,11 +313,12 @@ export function RepairWorkspace({ data, error, update, account, accountMenu }: {
               : { ...current, preferences, jobs: [], recent: [], manufacturerCounts: {} });
             setMessage(persisted ? "Preferences saved." : "Preferences updated for this session.");
           }} />
-          <RankingPanel key={JSON.stringify(data.ranking ?? defaultRanking)} ranking={data.ranking ?? defaultRanking}
+          </>}
+        {view === "settings" && <RankingPanel key={JSON.stringify(ranking)} ranking={ranking} account={Boolean(account)}
             onSave={ranking => {
-              const persisted = update(current => ({ ...current, ranking: ranking.enabled ? ranking : undefined }));
-              setMessage(persisted ? "Ranking preferences saved." : "Ranking preferences updated for this session.");
-            }} /></>}
+              const persisted = changeRanking(() => ranking);
+              setMessage(persisted ? "Ranking preferences saved." : "Ranking preferences could not be saved.");
+            }} />}
         {view === "job" && <>
           <nav aria-label="Repair progress" className="step-nav">
             {steps.map((label, index) => <button key={label} type="button" className="step-button"
@@ -307,21 +332,25 @@ export function RepairWorkspace({ data, error, update, account, accountMenu }: {
             {draft.modelId && visibleStep > 0 && <span className="subtle-chip">{describeModel(draft.modelId)}</span>}
           </div>
           {visibleStep === 0 && <Identification key={searchSeed.revision} initialQuery={searchSeed.value} onConfirm={confirmDevice}
-            ranking={account ? undefined : data.ranking} />}
+            ranking={ranking} privateOwner={account?.owner} />}
           {visibleStep === 1 && <RepairStage stage={fitStage} label="compatibility" stageProps={{
-            draft, suggestedPartIds: partSuggestions, change: changeFit, checked: fitChecked, onCheck: () => setFitChecked(true), onNext: () => goToStep(2),
+            draft, suggestedPartIds: partSuggestions, change: changeFit, checked: fitChecked, ranking, onFeedback: recordFeedback,
+            onCheck: () => setFitChecked(true), onNext: () => goToStep(2),
           }} />}
           {visibleStep === 2 && <RepairStage stage={sourcingStage} label="supplier enquiries" stageProps={{
-            draft, change: changeDraft, onNext: () => goToStep(3),
+            draft, change: changeDraft, ranking, onNext: () => goToStep(3),
           }} />}
           {visibleStep === 3 && <RepairStage stage={quoteStage} label="the quotation" stageProps={{
             draft, change: changeDraft, onSave: save, canSave: account?.canSave ?? data.preferences.remember, result: quoteResult,
             saveLabel: account ? "Save repair to account" : "Save repair job", account: Boolean(account),
-            saveStatus: account && jobId ? account.repairStatus(jobId) : message,
+            saveStatus: account && jobId ? account.repairStatus(jobId) : message.startsWith("PartAdapt") ? "" : message,
+            ranking, feedbackStatus: message.startsWith("PartAdapt") ? message : undefined,
+            onComplete: ranking.enabled && fitChecked ? () => recordFeedback({ kind: "completed", id: draft.partId, model: draft.modelId }) : undefined,
             onSettings: () => navigate("settings"), onHistory: () => navigate("history"),
             onCalculate: result => setCalculation({ quote: draft.quote, quantity: draft.quantity, currency: draft.currency, result }),
           }} />}
           {account && draft.modelId && (visibleStep === 1 || visibleStep === 2) && <div className="repair-save-options">
+            {account.canSource && <Link className="button secondary" prefetch={false} href={sourcingDraftLink(draft)}>Create supplier request</Link>}
             {visibleStep === 1 && <section className="account-save" aria-label="Save this device">
               <div className="actions">
                 <button type="button" className="button secondary" disabled={!account.canSave || Boolean(deviceStatus)} onClick={() => {
@@ -350,11 +379,12 @@ function AccountHistoryContent({ render, open, start }: {
   return render(open, start);
 }
 
-function Dashboard({ account, experience, data, onStart, onOpen, onModule, heading, onHistory }: {
+function Dashboard({ account, canSupply, data, ranking, onStart, onOpen, onModule, heading, onHistory }: {
   data: WorkspaceData;
   account: boolean;
-  experience: AccountControls["experience"];
-  onStart: (modelId?: string, query?: string, scan?: boolean) => void;
+  canSupply: boolean;
+  ranking: RankingPreferences;
+  onStart: (modelId?: string, query?: string, scan?: boolean, componentId?: string) => void;
   onOpen: (job: SavedJob) => void;
   onModule: (module: ModuleId) => void;
   heading: { current: HTMLHeadingElement | null };
@@ -362,20 +392,35 @@ function Dashboard({ account, experience, data, onStart, onOpen, onModule, headi
 }) {
   const frequent = catalogue.manufacturers.filter(item => (data.manufacturerCounts[item.id] ?? 0) > 0)
     .sort((first, second) => (data.manufacturerCounts[second.id] ?? 0) - (data.manufacturerCounts[first.id] ?? 0));
+  const completed = familiarRepair(catalogue, ranking);
   return <>
-    <section className="overview-hero">
-      <div className="hero-copy">
-        <h1 ref={heading} tabIndex={-1}>Repair workspace</h1>
-        <p>{experience === "Technician" ? "Look up a part, check its fit and prepare a repair estimate." :
-          experience === "Supplier" ? "Look up devices and compare replies you’ve recorded." :
-          "Start with your device model, a part number or a description of the problem."}</p>
+    <section className="overview-hero premium-hero">
+      <div className="stack premium-hero-main">
+        <div className="hero-copy">
+          <h1 ref={heading} tabIndex={-1}>Repair workspace</h1>
+          <p>{canSupply ? "Review shared requests and find parts in your catalogue." :
+            "Find the right component, check the evidence and price the repair."}</p>
+        </div>
+        <DashboardSearch onStart={onStart} />
+        <div className="examples"><span>Try an example</span>{["Arcfield A14", "AX-T14-201", "Arcfield A14 touchpad stopped clicking"].map(value =>
+          <button className="example" type="button" key={value} onClick={() => onStart(undefined, value)}>
+            {value}</button>)}</div>
+        <p className="hint">Demo catalogue · Synthetic devices, evidence and sample offers</p>
       </div>
-      <DashboardSearch onStart={onStart} />
-      <div className="examples"><span>Try an example</span>{["Arcfield A14", "AX-T14-201", "Arcfield A14 touchpad stopped clicking"].map(value =>
-        <button className="example" type="button" key={value} onClick={() => onStart(undefined, value)}>
-          <Search size={14} aria-hidden />{value}</button>)}</div>
+      <div className="hero-guide">
+        <Compass size={25} aria-hidden />
+        <h2>What you can check</h2>
+        <ul>
+          <li>Which device or part you have</li>
+          <li>What fits and what you still need to confirm</li>
+          <li>How much the repair could cost</li>
+        </ul>
+      </div>
     </section>
-    <p className="demo-note">Demo catalogue · Synthetic devices, evidence and sample offers</p>
+      {completed && <div className="actions">
+        <button type="button" className="button secondary" onClick={() => onStart(completed.model, "", false, completed.componentId)}>Start a similar repair</button>
+        <span className="hint">Based on your confirmed repair history on this browser</span>
+      </div>}
     {data.recent.length === 0 && data.jobs.length === 0 ? <Panel title="Saved devices and repairs" icon={Bookmark}
       description={account ? "Devices and repairs you save to this account appear in History." : "When local history is on, saved records appear in History on this browser."}>
       <button className="button quiet" onClick={onHistory}>View history <ArrowRight size={16} aria-hidden /></button>
@@ -405,18 +450,27 @@ function Dashboard({ account, experience, data, onStart, onOpen, onModule, headi
 }
 
 function DashboardSearch({ onStart }: { onStart: (modelId?: string, query?: string, scan?: boolean) => void }) {
+  const router = useRouter();
   const canSearch = useSyncExternalStore(hydrationSubscription, () => true, () => false);
   return <div className="hero-actions">
     <form className="search-bar" aria-busy={!canSearch} onSubmit={event => {
       event.preventDefault();
       const value = new FormData(event.currentTarget).get("lookup");
-      if (typeof value === "string" && value.trim()) onStart(undefined, value.trim());
+      if (typeof value !== "string" || !value.trim()) return;
+      if ((event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "assistant") {
+        try { sessionStorage.setItem("partlink.assistant.question", value.trim()); }
+        catch { onStart(undefined, value.trim()); return; }
+        router.push("/assistant");
+      } else onStart(undefined, value.trim());
     }}>
       <Search size={21} aria-hidden />
       <label className="sr-only" htmlFor="overview-lookup">Search the repair catalogue</label>
       <input id="overview-lookup" name="lookup" placeholder="Model, part or symptom…" required
         autoComplete="off" spellCheck={false} maxLength={320} />
-      <button className="button primary search-submit" type="submit" disabled={!canSearch}>Search</button>
+      <div className="search-choices">
+        <button className="button secondary search-submit" type="submit" disabled={!canSearch}>Search</button>
+        <button className="button primary search-submit" value="assistant" type="submit" disabled={!canSearch}>Ask assistant</button>
+      </div>
     </form>
     <div className="actions">
       <button className="button secondary" type="button" disabled={!canSearch} onClick={() => onStart(undefined, "", true)}><Camera size={18} aria-hidden />Scan a device label</button>
@@ -487,10 +541,25 @@ function jobSummary(job: SavedJob): string {
   }
 }
 
-function RankingPanel({ ranking, onSave }: { ranking: RankingPreferences; onSave: (value: RankingPreferences) => void }) {
+function RankingPanel({ ranking, account, onSave }: { ranking: RankingPreferences; account: boolean; onSave: (value: RankingPreferences) => void }) {
   const [form, setForm] = useState(ranking);
-  return <Panel title="PartAdapt suggestions" description="Use confirmed corrections and a preferred manufacturer to break ties in this browser.">
-    <form className="stack" onSubmit={event => { event.preventDefault(); onSave(form); }}>
+  const [budget, setBudget] = useState(form.budget ? String(form.budget.minor / 10 ** currencies[form.budget.currency]) : "");
+  const [currency, setCurrency] = useState(form.budget?.currency ?? "UGX");
+  const [issue, setIssue] = useState("");
+  const feedbackLabels = { device: "Confirmed device", identifier: "Confirmed printed identifier", selected: "Selected component",
+    completed: "Confirmed completed repair", rejected: "Rank lower", question: "Answered configuration question" };
+  return <Panel title="PartAdapt suggestions" description={account ? "Personalization for this account stays in this browser." :
+    "Personalization for this guest workspace stays in this browser."}>
+    <form className="stack" onSubmit={event => {
+      event.preventDefault();
+      if (!form.enabled) { onSave(defaultRanking); return; }
+      try {
+        const minor = budget.trim() ? parseMoney(budget, currency) : 0;
+        if (minor > 1_000_000_000) throw new Error("Enter a smaller budget.");
+        onSave({ ...form, budget: minor ? { currency, minor } : undefined });
+        setIssue("");
+      } catch (error) { setIssue(errorMessage(error)); }
+    }}>
       <label className="check"><input type="checkbox" checked={form.enabled} onChange={event => {
         setForm(event.target.checked ? { ...form, enabled: true } : defaultRanking);
       }} />Personalize candidate ranking on this device</label>
@@ -499,13 +568,44 @@ function RankingPanel({ ranking, onSave }: { ranking: RankingPreferences; onSave
         <option value="">No preference</option>
         {catalogue.manufacturers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
-      <p className="hint">Only catalogue IDs are saved. Images and search text are excluded. Turning personalization off clears its preferences and corrections.</p>
+      <div className="fields two">
+        <label>Preferred component condition<select value={form.condition ?? ""} disabled={!form.enabled}
+          onChange={event => setForm({ ...form, condition: preferredConditions.find(item => item === event.target.value) })}>
+          <option value="">No preference</option>
+          {preferredConditions.map(value => <option key={value} value={value}>{value[0]!.toUpperCase() + value.slice(1)}</option>)}
+        </select></label>
+        <label>Budget currency<select value={currency} disabled={!form.enabled} onChange={event => {
+          if (isCurrency(event.target.value)) setCurrency(event.target.value);
+        }}>{Object.keys(currencies).map(value => <option key={value}>{value}</option>)}</select></label>
+        <label>Preferred landed budget<input inputMode="decimal" maxLength={18} value={form.enabled ? budget : ""} disabled={!form.enabled}
+          onChange={event => setBudget(event.target.value)} /></label>
+      </div>
+      {form.supplierId && <div className="actions"><span>Preferred supplier · code ending {form.supplierId.slice(-6)}</span>
+        <button type="button" className="button quiet" onClick={() => onSave({ ...ranking, supplierId: undefined })}>Clear preferred supplier</button></div>}
+      <p className="hint">PartAdapt remembers explicit choices and confirmed outcomes. Images and search text are excluded. Saving with personalization off clears this learning history.</p>
+      {issue && <Feedback error>{issue}</Feedback>}
       <div className="actions">
         <button className="button primary">Save ranking preferences</button>
         <button type="button" className="button secondary" disabled={!ranking.enabled}
           onClick={() => { const cleared = { ...defaultRanking, enabled: true }; setForm(cleared); onSave(cleared); }}>Reset ranking</button>
       </div>
     </form>
+    {(ranking.feedback?.length || Object.keys(ranking.corrections).length) ? <details className="disclosure">
+      <summary>Remembered feedback</summary>
+      <ul className="item-list">{[...(ranking.feedback ?? [])].reverse().map(entry => {
+        const label = entry.kind === "device" ? describeModel(entry.id) : entry.kind === "question" ?
+          catalogue.models.find(model => model.id === entry.model)?.fields.find(field => field.id === entry.id)?.label :
+          catalogue.parts.find(part => part.id === entry.id)?.partNumber;
+        return <li key={[entry.kind, entry.id, entry.model].join(":")}><span>{label}
+          <small>{feedbackLabels[entry.kind]}</small></span><button type="button" className="button quiet"
+          aria-label={"Forget " + feedbackLabels[entry.kind] + " " + label} onClick={() => onSave({ ...ranking,
+            feedback: ranking.feedback?.filter(item => item !== entry),
+            corrections: entry.kind === "device" ? Object.fromEntries(Object.entries(ranking.corrections).filter(([, id]) => id !== entry.id)) : ranking.corrections,
+          })}>Forget</button></li>;
+      })}{Object.entries(ranking.corrections).map(([group, id]) => <li key={group}><span>{describeModel(id)}<small>Confirmed model correction</small></span>
+        <button type="button" className="button quiet" aria-label={"Forget model correction for " + describeModel(id)}
+          onClick={() => onSave({ ...ranking, corrections: Object.fromEntries(Object.entries(ranking.corrections).filter(([key]) => key !== group)) })}>Forget</button></li>)}</ul>
+    </details> : null}
   </Panel>;
 }
 

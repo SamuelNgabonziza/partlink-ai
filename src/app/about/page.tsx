@@ -1,10 +1,8 @@
-import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, ClipboardCheck, Focus, Radar, Wrench } from "lucide-react";
+import { ArrowRight, CheckCircle2, ClipboardCheck, Focus, Radar, Scale, Wrench } from "lucide-react";
 import { currentWorkspaceIdentity } from "../../auth/server";
 import { AppearanceToggle } from "../../components/appearance";
 import { Brand } from "../../components/brand";
-import { ModuleCards } from "../../components/module-cards";
 import { ProfileMenu } from "../../components/profile-menu";
 import { publicMetadata } from "../seo";
 import "./landing.css";
@@ -29,22 +27,30 @@ export default async function About() {
     <header className="product-header">
       <Link className="product-brand" href="/about" aria-label="PartLink AI product home"><Brand /></Link>
       <nav aria-label="Product navigation">
-        <a href="#modules">Modules</a><a href="#workflow">Workflow</a>
+        <a href="#workflow">How it works</a><Link href="/assistant" prefetch={false}>Assistant</Link>
         {identity ? <ProfileMenu identity={identity} /> : <Link href="/auth/sign-in" prefetch={false}>Sign in</Link>}
         <AppearanceToggle />
       </nav>
     </header>
     <main id="product-main" tabIndex={-1} className="product-main">
-      <section className="product-hero">
+      <section className="product-hero premium-hero">
         <div className="stack">
-          <p className="eyebrow">Identify. Verify. Source. Repair.</p>
           <h1>Find the right part.<br />Quote the repair.</h1>
           <p>Identify electronics, check component fit and turn supplier replies into clear repair quotations.</p>
-          <div className="actions"><Link className="button primary" href={workspace} prefetch={false}>{identity ? "Open account workspace" : "Try the workspace as a guest"} <ArrowRight size={17} aria-hidden /></Link>
-            {!identity && <Link className="button secondary" href="/auth/sign-up" prefetch={false}>Create an account</Link>}</div>
+          <div className="actions"><Link className="button primary" href="/assistant" prefetch={false}>Ask the repair assistant <ArrowRight size={17} aria-hidden /></Link>
+            <Link className="button secondary" href={workspace} prefetch={false}>{identity ? "Open account workspace" : "Try the workspace as a guest"}</Link></div>
           <p className="hint">This prototype uses a synthetic training catalogue.</p>
         </div>
-        <Image src="/brand/circuit-workflow.svg" alt="" width={520} height={280} unoptimized />
+        <div className="hero-guide product-evidence">
+          <ClipboardCheck size={26} aria-hidden />
+          <h2>Know what you can verify</h2>
+          <p>Match the printed identifier and check the device configuration before choosing a replacement.</p>
+          <ul className="product-benefits">
+            <li><CheckCircle2 size={18} aria-hidden />Review the evidence behind a documented fit</li>
+            <li><Focus size={18} aria-hidden />See which details still need checking</li>
+            <li><Scale size={18} aria-hidden />Separate compatibility from supplier price</li>
+          </ul>
+        </div>
       </section>
       <section className="product-split">
         <div className="stack"><h2>A part number can make or break a repair</h2>
@@ -55,7 +61,6 @@ export default async function About() {
               <li key={value}><CheckCircle2 size={18} aria-hidden />{value}</li>)}
           </ul></div>
       </section>
-      <section id="modules" className="stack"><h2>Five connected modules</h2><ModuleCards /></section>
       <section id="workflow" className="stack"><h2>From device label to repair quotation</h2>
         <ol className="product-workflow">{workflow.map(({ Icon, title, description }) =>
           <li className="panel stack" key={title}><span className="panel-icon"><Icon size={20} aria-hidden /></span><h3>{title}</h3><p>{description}</p></li>)}</ol></section>

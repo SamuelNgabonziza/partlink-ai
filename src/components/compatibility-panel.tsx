@@ -1,34 +1,41 @@
 "use client";
 
+import { useState } from "react";
 import { ArrowRight, Box, CircleAlert, FileText, GitFork, ListChecks } from "lucide-react";
 import type { CompatibilityResult } from "../compatibility/engine.ts";
-import { catalogue, evaluateDemoFit } from "../workflow/repair.ts";
+import { explainConstraints, nextStep } from "../compatibility/part-graph.ts";
+import { assessDemoFit, catalogue } from "../workflow/repair.ts";
 import type { RepairDraft } from "../workflow/repair.ts";
 import { Empty, Panel } from "./ui";
+import { PartGraphQuestions } from "./part-graph-questions";
+import { partSignal } from "../workflow/part-adapt";
+import type { Feedback, RankingPreferences } from "../workflow/part-adapt";
 
-export function CompatibilityPanel({ draft, suggestedPartIds = [], change, checked, onCheck, onNext }: {
+export function CompatibilityPanel({ draft, suggestedPartIds = [], change, checked, onCheck, onNext, ranking, onFeedback }: {
   draft: RepairDraft;
   suggestedPartIds?: string[];
-  change: (patch: Partial<RepairDraft>) => void;
+  change: (patch: Partial<RepairDraft>, reassess?: boolean) => void;
   checked: boolean;
   onCheck: () => void;
   onNext: () => void;
+  ranking?: RankingPreferences | undefined;
+  onFeedback?: ((event: Feedback) => void) | undefined;
 }) {
   const model = catalogue.models.find(item => item.id === draft.modelId);
   const manufacturer = catalogue.families.find(family => family.id === model?.familyId)?.manufacturerId;
   const parts = catalogue.parts.filter(part => part.componentId === draft.componentId && part.manufacturerId === manufacturer);
-  const selected = parts.find(part => part.id === draft.partId);
-  const relevant = new Set(catalogue.assertions.filter(assertion => assertion.partId === selected?.id)
-    .flatMap(assertion => catalogue.variants.find(variant =>
-      variant.id === assertion.variantId && variant.modelId === draft.modelId)?.conditions.map(condition => condition.fieldId) ?? []));
-  const questions = model?.fields.filter(field => relevant.has(field.id)) ?? [];
-  const result = checked ? evaluateDemoFit(draft) : null;
+  const scope = [draft.modelId, draft.componentId, draft.partId].join("/");
+  const [skips, setSkips] = useState<{ scope: string; fields: string[] }>({ scope: "", fields: [] });
+  const score = (id: string) => partSignal(ranking, draft.modelId, id);
+  const graph = assessDemoFit(draft, draft.componentId, skips.scope === scope ? skips.fields : [], ranking?.enabled ? {
+    part: id => score(id).score,
+    question: id => Boolean(ranking.feedback?.some(row => row.kind === "question" && row.id === id && row.model === draft.modelId)),
+  } : undefined);
+  const questions = graph.fields.filter(field => graph.relevant.includes(field.id) || draft.configuration[field.id] != null);
+  const result = checked ? graph.decision : null;
   const labels = Object.fromEntries(model?.fields.map(field => [field.id, field.label]) ?? []);
   const suggestions = parts.filter(part => suggestedPartIds.includes(part.id));
-  const alternatives = result ? parts.filter(part => part.id !== selected?.id).flatMap(part => {
-    const fit = evaluateDemoFit({ ...draft, partId: part.id });
-    return fit.verdict === "documented-compatible" || fit.verdict === "conditional-compatibility" ? [{ part, fit }] : [];
-  }) : [];
+  const alternatives = result ? graph.alternatives : [];
 
   function edit(patch: Partial<RepairDraft>) {
     change({ ...patch, enquiry: "" });
@@ -52,30 +59,47 @@ export function CompatibilityPanel({ draft, suggestedPartIds = [], change, check
           </select>
         </label>
         {suggestions.length > 0 && <p className="hint">Label suggestions: {suggestions.map(part => part.partNumber).join(", ")}. Match the printed part number before selecting it.</p>}
-        {questions.map(field => <label key={field.id}>{field.label}
-          <select value={draft.configuration[field.id] ?? ""}
-            onChange={event => edit({ configuration: { ...draft.configuration, [field.id]: event.target.value || null } })}>
-            <option value="">I don’t know yet</option>
-            {field.values.map(value => <option value={value} key={value}>{value === "us" || value === "uk" ? value.toUpperCase() : value}</option>)}
-          </select>
-        </label>)}
+        <PartGraphQuestions fields={questions} question={graph.question} configuration={draft.configuration}
+          change={(id, value) => {
+            if (value) onFeedback?.({ kind: "question", id, model: draft.modelId });
+            change({ configuration: { ...draft.configuration, [id]: value } }, checked);
+          }}
+          skip={id => setSkips(previous => ({ scope, fields: [...(previous.scope === scope ? previous.fields : []), id] }))} />
+        {graph.question?.personalized && <p className="hint">Previously answered for this model. Other equally useful questions remain available.</p>}
         <button className={result ? "button secondary" : "button primary"}>Check compatibility</button>
       </form>
     </Panel>
     <Panel title="Fit check" icon={GitFork} className="fit-panel">
       {!result ? <Empty>Choose a part and check fit. You can leave a configuration field unknown.</Empty> : <>
         <Result result={result} labels={labels} configuration={draft.configuration} />
-        <button className="button primary" onClick={onNext}>Continue to supplier enquiry <ArrowRight size={17} aria-hidden /></button>
+        {ranking?.enabled && draft.partId && <details className="disclosure"><summary>PartAdapt feedback</summary>
+          <div className="actions">
+            <button type="button" className="button quiet" onClick={() => onFeedback?.({ kind: "identifier", id: draft.partId, model: draft.modelId })}>Confirm printed part identifier</button>
+            <button type="button" className="button quiet" onClick={() => onFeedback?.({ kind: "rejected", id: draft.partId, model: draft.modelId })}>Rank this part lower</button>
+          </div>
+        </details>}
+        {result.verdict !== "documented-mismatch" && result.verdict !== "conflicting-evidence" &&
+          <button className="button primary" onClick={() => {
+            if (result.verdict === "documented-compatible") onFeedback?.({ kind: "selected", id: draft.partId, model: draft.modelId });
+            onNext();
+          }}>Continue to supplier enquiry <ArrowRight size={17} aria-hidden /></button>}
       </>}
     </Panel>
     </div>
     {alternatives.length > 0 && <details className="disclosure"><summary>See other parts with documented evidence</summary>
       <Panel title="Other replacements" icon={Box}>
-      <ul className="item-list">{alternatives.map(({ part, fit }) => <li key={part.id}>
-        <span><strong translate="no">{part.partNumber}</strong><small>{part.name} · {fit.verdict === "documented-compatible" ? "Documented in this fixture" :
-          "Check " + fit.missingFields.map(field => labels[field] ?? field).join(", ")}</small></span>
-        <button className="button secondary" onClick={() => edit({ partId: part.id })}>Review {part.partNumber}</button>
-      </li>)}</ul>
+      <ul className="item-list">{alternatives.map(({ part, fit }) => {
+        const constraints = explainConstraints(fit, draft.configuration);
+        return <li key={part.id}>
+          <span><strong translate="no">{part.partNumber}</strong><small>{part.name} · Same model and component</small>
+            <small>{fit.verdict === "documented-compatible" ? "Documented fit in this fixture" :
+              "Verify " + fit.missingFields.map(field => labels[field] ?? field).join(", ")}</small>
+            {constraints.matched.length > 0 && <small>Matches {constraints.matched.map(item => labels[item.fieldId] + " " + item.value).join(", ")}</small>}
+            {score(part.id).reason && <small>{score(part.id).reason}</small>}
+            <small>{fit.evidence.flatMap(item => item.citations.map(citation => citation.locator)).join(", ")}</small></span>
+          <button className="button secondary" onClick={() => change({ partId: part.id }, true)}>Review {part.partNumber}</button>
+        </li>;
+      })}</ul>
     </Panel></details>}
   </>;
 }
@@ -97,15 +121,18 @@ const resultLabels: Record<CompatibilityResult["verdict"], string> = {
 function Result({ result, labels, configuration }: {
   result: CompatibilityResult; labels: Record<string, string>; configuration: RepairDraft["configuration"];
 }) {
-  const conflicts = [...new Set(result.evidence.flatMap(item => item.contradictedFields))];
+  const { matched, conflicting } = explainConstraints(result, configuration);
+  const describe = (id: string, value: string) => (labels[id] ?? id) + " " + value;
   return <div className="stack result">
     <div className={"verdict-hero " + result.verdict} role="status">
       <strong className={"verdict " + result.verdict}>{resultLabels[result.verdict]}</strong>
       <p>{result.explanation}</p>
     </div>
     {result.missingFields.length > 0 && <p><strong>Still needed:</strong> {result.missingFields.map(id => labels[id] ?? id).join(", ")}</p>}
-    {conflicts.length > 0 && <p className="fit-caution"><CircleAlert size={17} aria-hidden />
-      <span><strong>Configuration differs:</strong> {conflicts.map(id => (labels[id] ?? id) + (configuration[id] ? " (entered " + configuration[id] + ")" : "")).join(", ")}.</span></p>}
+    {matched.length > 0 && <p><strong>Matches reviewed constraints</strong> {matched.map(item => describe(item.fieldId, item.value)).join(", ")}.</p>}
+    {conflicting.length > 0 && <p className="fit-caution"><CircleAlert size={17} aria-hidden />
+      <span><strong>Conflicting constraints</strong> {conflicting.map(item => describe(item.fieldId, item.value)).join(", ")}.</span></p>}
+    <p><strong>Next action</strong> {nextStep[result.verdict]}</p>
     {result.evidence.length > 0 && <details className="disclosure">
       <summary>View evidence references</summary>
       <p className="hint">Catalogue revision <code translate="no">{catalogue.revisionId}</code></p>

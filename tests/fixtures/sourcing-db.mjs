@@ -1,0 +1,95 @@
+import { randomUUID } from "node:crypto";
+import { readFile, readdir } from "node:fs/promises";
+import { createRequire } from "node:module";
+
+// Use the isolated loopback PostgreSQL instance from the repository's SQL verification harness.
+// The HTTP fixture only adapts the Supabase transport. Authorization executes in real PostgreSQL.
+export async function startSourcingDatabase(users, roles, suppliers) {
+  const root = new URL("../../", import.meta.url);
+  const runtime = new URL("artifacts/phase5b/runtime/", root);
+  const postgres = createRequire(runtime)("postgres");
+  const environment = { host: "127.0.0.1", port: 55432, user: "postgres", max: 2,
+    password: (await readFile(new URL("pg-test-password", runtime), "utf8")).trim(), onnotice: () => {} };
+  const admin = postgres({ ...environment, database: "postgres" });
+  const name = "partlink_sourcing_browser_" + randomUUID().replaceAll("-", "");
+  await admin`create database ${admin(name)}`;
+  const db = postgres({ ...environment, database: name });
+  async function close() {
+    await db.end();
+    try { await admin`drop database ${admin(name)}`; } finally { await admin.end(); }
+  }
+  try {
+    await db.unsafe(`create schema auth; create table auth.users(id uuid primary key);
+      grant usage on schema auth to anon, authenticated, service_role;
+      create function auth.uid() returns uuid language sql as $$ select (nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub')::uuid $$;
+      create function auth.jwt() returns jsonb language sql as $$ select nullif(current_setting('request.jwt.claims',true),'')::jsonb $$;`).simple();
+    const migrations = new URL("supabase/migrations/", root);
+    for (const migration of (await readdir(migrations)).filter(file => file.endsWith(".sql")).sort()) {
+      await db.unsafe(await readFile(new URL(migration, migrations), "utf8")).simple();
+    }
+    for (const user of users) {
+      await db`insert into auth.users (id) values (${user.id})`;
+      await db`insert into public.profiles (user_id, display_name) values (${user.id}, 'Synthetic browser fixture')`;
+      for (const role of roles.get(user.id) ?? []) await db`insert into public.account_roles (user_id, role) values (${user.id}, ${role})`;
+      if (suppliers.has(user.id)) await db`insert into public.supplier_profiles (user_id, trading_name) values (${user.id}, ${suppliers.get(user.id)})`;
+    }
+  } catch (error) { await close(); throw error; }
+
+  const paths = ["catalogue_imports", "sourcing_requests", "sourcing_participants", "supplier_offers", "rpc/manage_sourcing"];
+  return { close, accepts: path => paths.includes(path), async serve(path, user, method, body, query) {
+    if (!user) return { status: 401, body: { code: "42501", message: "An account is required" } };
+    try {
+      return await db.begin(async tx => {
+        await tx`set local role authenticated`;
+        await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: user.id, is_anonymous: false })}, true)`;
+        if (path === "rpc/manage_sourcing" && method === "POST") {
+          const [row] = await tx`select public.manage_sourcing(${tx.json(body.command)}) as result`;
+          return { status: 200, body: row.result };
+        }
+        if (path === "catalogue_imports" && method === "POST" && Array.isArray(body)) {
+          for (const row of body) await tx`insert into public.catalogue_imports
+            (manufacturer,model,part_number,category,attributes,price,currency,availability,source_reference,source_label,rights,original_row)
+            values (${row.manufacturer},${row.model},${row.part_number},${row.category},${tx.json(row.attributes)},${row.price},${row.currency},
+              ${row.availability},${row.source_reference},${row.source_label},${row.rights},${tx.json(row.original_row)})`;
+          return { status: 201, body: {} };
+        }
+        if (method !== "GET" || path.startsWith("rpc/")) return { status: 405, body: { code: "42501", message: "Method unavailable" } };
+        const exact = (field) => query.get(field)?.startsWith("eq.") ? query.get(field).slice(3) : null;
+        let rows;
+        if (path === "sourcing_requests") {
+          const ids = query.get("id")?.match(/^in\.\(([a-f0-9,-]+)\)$/i)?.[1]?.split(",") ?? null;
+          rows = await tx`select * from public.sourcing_requests where collaboration
+            and (${exact("id")}::uuid is null or id = ${exact("id")}::uuid)
+            and (${ids === null} or id = any(${ids ?? []}::uuid[]))
+            and (${exact("owner_id")}::uuid is null or owner_id = ${exact("owner_id")}::uuid)
+            and (${exact("status")}::text is null or status = ${exact("status")}::text) order by updated_at desc limit 60`;
+        }
+        if (path === "sourcing_participants") rows = await tx`select supplier_id from public.sourcing_participants where request_id = ${exact("request_id")}::uuid`;
+        if (path === "supplier_offers") rows = await tx`select *, updated_at::text as wire_version from public.supplier_offers
+          where (${exact("request_id")}::uuid is null or request_id = ${exact("request_id")}::uuid)
+            and (${exact("owner_id")}::uuid is null or owner_id = ${exact("owner_id")}::uuid)
+            and (${exact("response")}::text is null or response = ${exact("response")}::text)
+          order by updated_at desc limit 60`;
+        if (path === "catalogue_imports") {
+          const after = query.get("id")?.startsWith("gt.") ? query.get("id").slice(3) : null;
+          rows = await tx`select * from public.catalogue_imports where owner_id = ${exact("owner_id")}::uuid
+            and (${exact("id")}::uuid is null or id = ${exact("id")}::uuid) and (${after}::uuid is null or id > ${after}::uuid) order by id limit 101`;
+        }
+        const selection = (query.get("select") || "*").split(",");
+        return { status: 200, body: rows.map(row => {
+          if (path === "sourcing_requests" && row.budget_minor !== null) row.budget_minor = Number(row.budget_minor);
+          if (path === "supplier_offers") {
+            row.updated_at = row.wire_version;
+            delete row.wire_version;
+            row.unit_price_minor = Number(row.unit_price_minor);
+            row.transport_minor = Number(row.transport_minor);
+          }
+          return selection.includes("*") ? { ...row } : Object.fromEntries(selection.map(field => [field, row[field]]));
+        }) };
+      });
+    } catch (error) {
+      return { status: error.code === "42501" ? 403 : error.code === "23505" ? 409 : error.code ? 400 : 500,
+        body: { code: error.code || "fixture_error", message: "Controlled sourcing database response" } };
+    }
+  } };
+}

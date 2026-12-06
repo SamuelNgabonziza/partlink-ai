@@ -7,7 +7,7 @@
 .product-hero { position: relative; display: grid; grid-template-columns: 1.12fr .88fr; align-items: center; gap: 12px; padding: clamp(21px,5vw,64px); background: light-dark(#edf8f7,#102b3c); border: 1px solid var(--line); border-radius: 22px; }
 .product-hero h1 { font-size: clamp(2.4rem,6vw,5.2rem); }
 .product-hero img { width: 100%; height: auto; }
-.product-hero p:not(.eyebrow), .product-split p:not(.eyebrow), .product-workflow p, .product-footer p { color: var(--muted); }
+.product-hero p:not(.eyebrow), .product-split p:not(.eyebrow), .product-workflow p, .product-footer p { color: var(--muted); font-weight: 500; }
 .product-split { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: center; gap: 18px 26px; }
 .product-benefits, .product-workflow { padding: 0; margin: 0; list-style: none; }
 .product-benefits { display: grid; gap: 8px; }

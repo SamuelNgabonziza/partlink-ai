@@ -49,7 +49,7 @@ async function measure(path, cpuRate, index, profile = false) {
       window.partlinkBenchmark = observed;
       const marks = [
         ["overview_input", () => document.querySelector("#overview-lookup:enabled")],
-        ["overview_submit", () => document.querySelector(".search-submit:enabled")],
+        ["overview_submit", () => document.querySelector('.search-submit:not([value="assistant"]):enabled')],
         ["identify_input", () => document.querySelector('input[name="catalogue-query"]:enabled')],
       ];
       new MutationObserver(() => {
@@ -74,7 +74,7 @@ async function measure(path, cpuRate, index, profile = false) {
     if (path === "legacy") await page.getByRole("button", { name: "New repair job" }).click();
     await query.waitFor({ state: "visible" });
     await query.fill("Arcfield A14");
-    if (path === "direct") await page.locator(".search-submit:enabled").waitFor();
+    if (path === "direct") await page.getByRole("button", { name: "Search", exact: true, disabled: false }).waitFor();
     const inputWallMs = performance.now() - start;
     await query.press("Enter");
     await page.getByRole("button", { name: "Confirm Arcfield A14", exact: true }).waitFor();
@@ -105,6 +105,8 @@ async function measure(path, cpuRate, index, profile = false) {
     return {
       path, cpuRate, index, profile, commitOrLoadWallMs: Math.round(commitOrLoadWallMs),
       inputWallMs: Math.round(inputWallMs), candidateWallMs: Math.round(candidateWallMs),
+      searchWallMs: Math.round(candidateWallMs - inputWallMs),
+      browserHeapBytes: runtime.metrics.find(item => item.name === "JSHeapUsedSize")?.value,
       ...browserTimings,
       cpu: Object.fromEntries(runtime.metrics.filter(item => ["TaskDuration", "ScriptDuration", "LayoutDuration", "RecalcStyleDuration"].includes(item.name))
         .map(item => [item.name, Math.round(item.value * 1000)])),

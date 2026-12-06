@@ -47,6 +47,6 @@ export function RepairStage<Props extends object>({ stage, stageProps, label }: 
         setFailed(false);
         setAttempt(previous => previous + 1);
       }}>Retry loading this step</button>
-    </> : <Feedback>Opening {label}…</Feedback>}
+    </> : <div className="panel repair-skeleton" role="status">Opening {label}…<span /><span /><span /></div>}
   </div>;
 }

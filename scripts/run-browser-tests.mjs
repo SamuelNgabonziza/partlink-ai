@@ -76,4 +76,5 @@ try {
   if (!serverStopped) server.kill();
   await closed;
   if (authStub) await new Promise(resolve => authStub.close(resolve));
+  await authStub?.closeSourcingDatabase?.();
 }

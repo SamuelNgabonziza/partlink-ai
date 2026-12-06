@@ -65,6 +65,16 @@ try {
       if (!syncResults.flat().some(row => row.result?.startsWith("ok 1 - Phase 5D"))) {
         throw new Error("Workspace synchronization SQL verification did not complete");
       }
+      const importTests = await readFile(new URL("supabase/tests/phase9a.test.sql", root), "utf8");
+      const importResults = await database.unsafe(importTests).simple();
+      if (!importResults.flat().some(row => row.result?.startsWith("ok 1 - Phase 9A"))) {
+        throw new Error("Private catalogue SQL verification did not complete");
+      }
+      const sourcingTests = await readFile(new URL("supabase/tests/phase9c.test.sql", root), "utf8");
+      const sourcingResults = await database.unsafe(sourcingTests).simple();
+      if (!sourcingResults.flat().some(row => row.result?.startsWith("ok 1 - Phase 9C"))) {
+        throw new Error("Reverse sourcing SQL verification did not complete");
+      }
       const secondSession = postgres({ ...localServer, database: name });
       try {
         await testConcurrentWorkspaceEdits(database, secondSession);

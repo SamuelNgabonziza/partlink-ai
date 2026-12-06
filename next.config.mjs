@@ -2,15 +2,16 @@
 const config = {
   poweredByHeader: false,
   devIndicators: false,
+  serverExternalPackages: ["genkit"],
   logging: { serverFunctions: false, incomingRequests: { ignore: [/^\/auth\/(?:callback|confirm)(?:[/?]|$)/] } },
   async headers() {
     return [{
       source: "/:path*",
       headers: [{ key: "Referrer-Policy", value: "no-referrer" }, { key: "X-Content-Type-Options", value: "nosniff" }],
-    }, ...["/auth/:path*", "/account/:path*", "/onboarding"].map(source => ({
+    }, ...["/auth/:path*", "/account/:path*", "/onboarding", "/assistant"].map(source => ({
       source,
       headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }],
-    })), ...["/auth/:path*", "/account/:path*", "/onboarding", "/guest", "/api/:path*"].map(source => ({
+    })), ...["/auth/:path*", "/account/:path*", "/onboarding", "/guest", "/assistant", "/api/:path*"].map(source => ({
       source,
       headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
     }))];

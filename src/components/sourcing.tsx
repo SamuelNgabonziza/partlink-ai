@@ -7,12 +7,13 @@ import type { RepairDraft } from "../workflow/repair.ts";
 import { formatMoney, landedCost, offerAvailability, offerConditions, offerEvidence, parseQuantity, unknownOfferDetails } from "../workflow/quotation.ts";
 import type { Currency, Offer, OfferDetails } from "../workflow/quotation.ts";
 import { rankSupplierOffers } from "../workflow/supplier-ranking.ts";
+import type { RankingPreferences } from "../workflow/part-adapt.ts";
 import { Feedback, Panel, errorMessage } from "./ui";
 
 const blankOffer = { supplier: "", unitCost: "", transport: "0", note: "", simulated: true, details: unknownOfferDetails };
 
-export function Sourcing({ draft, change, onNext }: {
-  draft: RepairDraft; change: (patch: Partial<RepairDraft>) => void; onNext: () => void;
+export function Sourcing({ draft, change, onNext, ranking }: {
+  draft: RepairDraft; change: (patch: Partial<RepairDraft>) => void; onNext: () => void; ranking?: RankingPreferences | undefined;
 }) {
   const [offer, setOffer] = useState(blankOffer);
   const [error, setError] = useState("");
@@ -20,7 +21,7 @@ export function Sourcing({ draft, change, onNext }: {
   const enquiry = useRef<HTMLTextAreaElement>(null);
   const part = catalogue.parts.find(item => item.id === draft.partId);
   const comparableParts = catalogue.parts.filter(item => item.componentId === draft.componentId);
-  const groups = rankSupplierOffers(draft);
+  const groups = rankSupplierOffers(draft, ranking);
 
   function editDetails(patch: Partial<OfferDetails>) {
     setOffer(previous => ({ ...previous, details: { ...previous.details, ...patch } }));
@@ -141,11 +142,12 @@ export function Sourcing({ draft, change, onNext }: {
         <thead><tr><th scope="col">Supplier and evidence</th><th scope="col">Unit price</th><th scope="col">Landed cost</th></tr></thead>
         {groups.map(({ simulated, entries }) => <tbody key={String(simulated)}>
           <tr><th scope="rowgroup" colSpan={3}>{simulated ? "Simulated offers" : "Recorded replies · unverified"}</th></tr>
-          {entries.map(({ offer: item, details, part: offeredPart, total, reason, usable, recommended }) => <tr key={item.id}>
+          {entries.map(({ offer: item, details, part: offeredPart, total, reason, usable, recommended, preference }) => <tr key={item.id}>
           <td><strong>{item.supplier}</strong>
             {recommended && <small><strong>Recommended training offer</strong></small>}
             <small>{offeredPart?.partNumber && offeredPart.partNumber + " · "}{reason}</small>
             <small>{offerConditions[details.condition]} · {offerAvailability[details.availability]} · {offerEvidence[details.evidence]}</small>
+            {preference.reason && <small>{preference.reason}</small>}
             {item.note && <small>{item.note}</small>}
           <div className="actions">
           <button className="button secondary" disabled={!usable} onClick={() => {

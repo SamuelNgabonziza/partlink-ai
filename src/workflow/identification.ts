@@ -1,5 +1,5 @@
 import type { Catalogue } from "../catalogue/types.ts";
-import { correctionGroup } from "./part-adapt.ts";
+import { confirmedDevice, correctionGroup, partSignal, rerankTies } from "./part-adapt.ts";
 import type { RankingPreferences } from "./part-adapt.ts";
 import { suggestRepairIntent } from "./repair-intent.ts";
 
@@ -61,6 +61,7 @@ export function identifyCandidates(catalogue: Catalogue, input: string, options:
     const method = partValues.includes(identifier) || containsIdentifier(text, identifier) ? "exact" : partReads.get(compact(part.partNumber));
     return method ? [{ part, method }] : [];
   });
+  const ranking = options.ranking?.enabled ? options.ranking : undefined;
   const parts = partMatches.map(match => match.part);
   const mentionedManufacturerIds = catalogue.manufacturers
     .filter(manufacturer => containsIdentifier(text, words(manufacturer.name))).map(item => item.id);
@@ -76,10 +77,10 @@ export function identifyCandidates(catalogue: Catalogue, input: string, options:
     const manufacturerMatches = !mentionedManufacturerIds.length || mentionedManufacturerIds.some(id => id === manufacturerId);
     return strength && (manufacturerMatches || strength === "identifier") ? [{ id: model.id, label: model.name, manufacturerId, strength }] : [];
   });
-  const ranking = options.ranking?.enabled ? options.ranking : undefined;
   const models = matches.map(candidate => {
     const group = correctionGroup(matches.filter(item => item.strength === candidate.strength).map(item => item.id));
     const learned = ranking?.corrections[group] === candidate.id ? "correction" as const :
+      confirmedDevice(ranking, candidate.id) ? "confirmed" as const :
       ranking?.preferredManufacturerId && ranking.preferredManufacturerId === candidate.manufacturerId ? "preference" as const : null;
     return { ...candidate, learned };
   }).sort((a, b) => signalOrder[b.strength] - signalOrder[a.strength] || preferenceScore(b.learned) - preferenceScore(a.learned));
@@ -88,11 +89,15 @@ export function identifyCandidates(catalogue: Catalogue, input: string, options:
   const explicitCategory = touchpad === keyboard ? null : touchpad ? "touchpad" as const : "keyboard" as const;
   const inferredCategory = source === "typed" && !touchpad && !keyboard && !parts.length ? suggestRepairIntent(text) : null;
   const category = explicitCategory ?? inferredCategory;
-  return { source, models, parts, partMatches, category, inferredCategory, mentionedManufacturerIds,
+  const model = models[0]?.strength !== models[1]?.strength ? models[0]?.id : undefined;
+  const scoredParts = partMatches.map(match => ({ ...match, personalization: partSignal(ranking, model, match.part.id) }));
+  const rankedParts = scoredParts.some(match => match.personalization.score) ?
+    rerankTies(scoredParts, match => match.method, match => match.personalization.score) : scoredParts;
+  return { source, models, parts: rankedParts.map(match => match.part), partMatches: rankedParts, category, inferredCategory, mentionedManufacturerIds,
     ambiguous: models.length > 1 || parts.length > 1,
     needsReview: models.some(item => item.strength !== "identifier") || partMatches.some(item => item.method !== "exact") };
 }
 
-function preferenceScore(reason: "correction" | "preference" | null) {
-  return reason === "correction" ? 2 : reason === "preference" ? 1 : 0;
+function preferenceScore(reason: "correction" | "confirmed" | "preference" | null) {
+  return reason === "correction" ? 3 : reason === "confirmed" ? 2 : reason === "preference" ? 1 : 0;
 }

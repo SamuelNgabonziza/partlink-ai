@@ -28,7 +28,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // POST actions validate their own sessions and can persist refreshed cookies.
-  matcher: ["/", "/about", "/guest",
+  matcher: ["/", "/about", "/guest", "/assistant",
     { source: "/account/:path*", missing: [{ type: "header", key: "next-action" }] },
     { source: "/onboarding", missing: [{ type: "header", key: "next-action" }] },
     { source: "/auth/:screen(sign-in|sign-up|forgot|verify|confirm|reset)", missing: [{ type: "header", key: "next-action" }] }],

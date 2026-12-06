@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { INVALID_SPAN_CONTEXT, trace } from "@opentelemetry/api";
-import { annotateSchema, genkit, z as genkitZod } from "genkit";
+import { genkit } from "genkit";
 import { configureInstrumentation, disableGenkitOTelInitialization, setTelemetryServerUrl } from "genkit/tracing";
 import { z } from "zod";
 import { assistantInput, assistantOutput, alternativesOutput, clarificationOutput, compatibilityOutput,
@@ -12,11 +12,13 @@ import type { AssistantSession } from "./services.ts";
 
 const guidanceSchema = z.object({ emphasis: z.enum(["verify-id", "check-fit", "check-cost", "review-evidence"]) }).strict();
 type Emphasis = z.infer<typeof guidanceSchema>["emphasis"];
+type Draft7Schema = NonNullable<Parameters<ReturnType<typeof genkit>["defineTool"]>[0]["inputJsonSchema"]>;
 function flowSchema(schema: z.ZodType, io: "input" | "output") {
-  // Genkit 1.x accepts a Zod 3 holder. Its patches and refinements run in PartLink's Zod 4 validators.
+  // Give Genkit JSON Schema directly. PartLink's refinements run in the patched Zod 4 validators.
   const json = z.toJSONSchema(schema, { target: "draft-7", io });
   delete json.$schema;
-  return annotateSchema(genkitZod.unknown(), json);
+  // Zod's return type covers older drafts too, even with an explicit Draft 7 target.
+  return json as Draft7Schema;
 }
 
 // Callers supply a separately approved adapter. It sees only enums and numeric result counts.
@@ -67,8 +69,8 @@ export function createAssistantEngine({ developer = false, adapter }: { develope
   const session = () => context.getStore() ?? { signal: AbortSignal.timeout(6500) };
   type Work<Input, Output> = (input: Input, scope: AssistantSession) => Output | Promise<Output>;
   const flowSchemas = (input: z.ZodType, output: z.ZodType) => ({
-    inputSchema: flowSchema(input, "input"),
-    outputSchema: flowSchema(output, "output"),
+    inputJsonSchema: flowSchema(input, "input"),
+    outputJsonSchema: flowSchema(output, "output"),
   });
 
   function defineRead<I extends z.ZodType, O extends z.ZodType>(task: Task, inputSchema: I, outputSchema: O,

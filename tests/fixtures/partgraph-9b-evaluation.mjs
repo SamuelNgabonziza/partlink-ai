@@ -13,4 +13,8 @@ export const heldOut = [
   { modelId: "unknown", partId: "demo-x402", configuration: {}, expected: "unsupported-device" },
   { modelId: "demo-arcfield-a14", component: "touchpad-assembly", partId: "demo-t299",
     configuration: { connector: "wide" }, expected: "conflicting-evidence", alternative: "demo-t201" },
+  { partId: "demo-x402", configuration: { ...observed, "hardware-revision": null }, expected: "conditional-compatibility" },
+  { partId: "demo-x402", configuration: { ...observed, "hardware-revision": "B or A" }, expected: "insufficient-information" },
+  { modelId: "demo-arcfield-a14", component: "touchpad-assembly", partId: "demo-t201",
+    configuration: { connector: "narrow" }, expected: "documented-mismatch", alternative: "demo-t202" },
 ];

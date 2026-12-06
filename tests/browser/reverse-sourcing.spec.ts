@@ -44,18 +44,19 @@ async function sendOffer(page: Page, cost: string, updated = false) {
   await expect(page.getByText("Submitted", { exact: false })).toBeVisible();
 }
 
-test("authorized technicians and suppliers complete reverse sourcing against isolated PostgreSQL", async ({ page, browser }) => {
+test("a repair starts in the assistant and reaches an accepted supplier quote and History", async ({ page, browser }) => {
   test.skip(process.env.PARTLINK_SOURCING_DB_TEST !== "1", "Requires the isolated PostgreSQL sourcing fixture");
   test.setTimeout(125_000);
   await mkdir("artifacts/phase9c", { recursive: true });
   const contexts = await Promise.all([browser.newContext({ baseURL: "http://127.0.0.1:3100" }), browser.newContext({ baseURL: "http://127.0.0.1:3100" })]);
   try {
     const [supplier, second] = await Promise.all([contexts[0].newPage(), contexts[1].newPage()]);
-    await signIn(page, "technician");
+    await signIn(page, "sourcing-technician");
     await signIn(supplier, "supplier");
     await signIn(second, "supplier-other");
     const code = await invitationCode(supplier);
     const secondCode = await invitationCode(second);
+    await importParts(page);
     await importParts(supplier);
     await importParts(second);
 
@@ -63,13 +64,29 @@ test("authorized technicians and suppliers complete reverse sourcing against iso
     await page.getByLabel("Personalize candidate ranking on this device").check();
     await page.getByRole("button", { name: "Save ranking preferences" }).click();
     await expect(page.getByText("Ranking preferences saved.")).toBeVisible();
-    await page.goto("/account/workspace#repair/identify");
-    await page.getByLabel("Model, part number or request").fill("AX-T14-201");
-    await page.getByRole("button", { name: "Find matches" }).click();
+    await page.goto("/assistant");
+    await page.getByLabel("Repair problem or part number").fill("The touchpad on my Arcfield A14 stopped clicking");
+    await page.getByRole("button", { name: "Get guidance" }).click();
+    await expect(page.getByText("Local guidance", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Confirm Arcfield A14", exact: true }).click();
-    await page.getByLabel("Touchpad connector").selectOption("wide");
-    await page.getByRole("button", { name: "Check compatibility" }).click();
-    await page.getByRole("link", { name: "Create supplier request" }).click();
+    const privateDiscovery = page.locator(".assistant-card").filter({
+      has: page.getByText(/Arcfield A14 · Private catalogue/),
+    });
+    await expect(privateDiscovery.getByRole("button", { name: "Check AX-T14-201", exact: true })).toBeVisible();
+    const demoDiscovery = page.locator(".assistant-card").filter({
+      has: page.getByText(/Arcfield A14 · Synthetic example/),
+    });
+    await demoDiscovery.getByRole("button", { name: "Check AX-T14-202", exact: true }).click();
+    await expect(page.getByText("Conditional compatibility", { exact: true })).toBeVisible();
+    const question = page.getByRole("region", { name: "Configuration question" });
+    await expect(question.getByRole("heading", { name: "Touchpad connector" })).toBeVisible();
+    await question.getByRole("button", { name: "wide", exact: true }).click();
+    await expect(page.getByText("Documented mismatch", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Review a sourcing draft/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Find alternatives", exact: true }).click();
+    await page.getByRole("button", { name: "Check AX-T14-201", exact: true }).click();
+    await expect(page.getByText("Documented compatible", { exact: true })).toBeVisible();
+    await page.getByRole("link", { name: /Review a sourcing draft/ }).click();
     await expect(page.getByLabel("Device model", { exact: true })).toHaveValue("Arcfield A14");
     await expect(page.getByLabel("Observed specifications")).toHaveValue("connector=wide");
     await page.getByLabel("What should the supplier provide?").fill("Synthetic device. Check the label and confirm delivery.");

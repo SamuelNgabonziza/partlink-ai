@@ -31,9 +31,11 @@ export async function expectNunitoMatrix(page: Page, screen: string) {
   const viewport = page.viewportSize();
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
-    for (const width of [1440, 390]) {
+    for (const width of [1440, 768, 390]) {
       await page.setViewportSize({ width, height: 900 });
-      await expectNunito(page, `${screen}, ${width}px, ${colorScheme}`);
+      const scenario = `${screen}, ${width}px, ${colorScheme}`;
+      await expectNunito(page, scenario);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), scenario).toBeLessThanOrEqual(width);
     }
   }
   await page.emulateMedia({ colorScheme: scheme });

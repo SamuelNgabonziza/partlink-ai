@@ -71,10 +71,14 @@ test("Nunito covers guest entry, email account recovery and onboarding", async (
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
     await expectNunitoMatrix(page, route);
   }
-  await page.goto("/auth/sign-in");
-  await page.getByLabel("Email address").fill("consumer@example.invalid");
+  await page.goto("/auth/sign-up");
+  await page.getByLabel("Email address").fill("typography-onboarding@example.invalid");
   await page.getByLabel(/^Password$/).fill("Synthetic-password-5c");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByLabel("Account type").selectOption("consumer");
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
+  await page.goto("/auth/confirm?type=email&token_hash=synthetic-confirm-token");
+  await page.getByRole("button", { name: "Confirm email", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Set up your profile" })).toBeVisible();
   await expectNunitoMatrix(page, "onboarding");
 });

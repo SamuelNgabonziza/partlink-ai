@@ -30,12 +30,14 @@ export async function startAuthStub() {
   }
   let pendingConfirmation;
   const technician = addUser("technician@example.invalid", "technician", "Test Technician");
+  const sourcingTechnician = addUser("sourcing-technician@example.invalid", "technician", "Synthetic Sourcing Technician");
   const supplier = addUser("supplier@example.invalid", "supplier", "Test Supplier");
   const alternate = addUser("supplier-other@example.invalid", "supplier", "Synthetic Second Supplier");
   addUser("outsider@example.invalid", "consumer", "Synthetic Observer");
   addUser("renew@example.invalid", "consumer", "Refresh Account");
   addUser("recover@example.invalid", "consumer", "Recovery Account");
-  const roles = new Map([[supplier.id, ["supplier"]], [alternate.id, ["supplier"]], [technician.id, ["technician"]]]);
+  const roles = new Map([[supplier.id, ["supplier"]], [alternate.id, ["supplier"]],
+    [technician.id, ["technician"]], [sourcingTechnician.id, ["technician"]]]);
   const supplierNames = new Map([[supplier.id, "Synthetic Supply"], [alternate.id, "Synthetic Second Supply"]]);
   const sourcing = process.env.PARTLINK_SOURCING_DB_TEST === "1"
     ? await (await import("./sourcing-db.mjs")).startSourcingDatabase([...users.values()].map(item => item.user), roles, supplierNames) : null;

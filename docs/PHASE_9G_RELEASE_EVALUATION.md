@@ -1,0 +1,68 @@
+# Phase 9G release evaluation · 5–6 December 2026
+
+## Scope
+
+The candidate starts at the Phase 9F typography verification commit `88f6f4cea08c0d3bf6f838f688dcb6fb4cdc8faf`, which includes `84b8952197fa44658084e4658c62929845195aeb`. The December 1 tag remains at `afea1872c2f134ac297f9b26f17fe1417d246cf4`. The candidate stays on a local branch. Production and the six database migrations were left in place.
+
+## Dependency review
+
+The initial npm audit reported six high and 59 moderate runtime package entries and four additional high development package entries. Package entries include inherited findings. The high entries resolve to two unique advisories. Genkit 1.44.0 and the CLI 1.46.0 were the registry's latest stable versions during this run. The registry's proposed high-severity fixes require downgrades to different Genkit or CLI versions. Those changes do not provide a verified compatible SDK upgrade. The existing CLI remains a development dependency and its reflection and exports are disabled in the application.
+
+| Finding | Path and local reachability |
+| --- | --- |
+| [Zod resource exhaustion](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) | `genkit → @genkit-ai/core → zod 3.25.76` plus nested CLI and UI tool copies. The request boundary uses top-level Zod 4.6.7 and bounds the request body and collections before Genkit. The Genkit Zod 3 holder is `unknown()`. Genkit receives annotated JSON Schema and application tools separately validate the input and output in Zod 4. The supported nested range is Zod 3. |
+| [Jaeger propagator denial of service](https://github.com/advisories/GHSA-45rx-2jwx-cxfr) | `genkit → @genkit-ai/core → @opentelemetry/sdk-node → @opentelemetry/sdk-trace-node → @opentelemetry/propagator-jaeger 1.25.1`. The advisory requires the vulnerable propagator to be active. PartLink has no Jaeger registration and disables Genkit telemetry initialization. Version 2.9.0 is outside the dependency range. |
+| [OpenTelemetry baggage allocation](https://github.com/advisories/GHSA-8988-4f7v-96qf) | Multiple Genkit telemetry dependencies pin OpenTelemetry Core 1.x. PartLink suppresses Genkit spans and does not extract baggage in its route. Verify the deployment host's global propagators and inbound telemetry header handling before approval, since those run outside PartLink's Genkit guard. |
+| [SQL span attribute disclosure](https://github.com/advisories/GHSA-qqmp-wf37-98f9) | Distributed through Genkit's Google Cloud auto-instrumentation as the Tedious driver instrumentation. PartLink's application uses Supabase HTTPS, with no Tedious client or auto-instrumentation registration. |
+| [UUID output bounds](https://github.com/advisories/GHSA-w5hq-g745-h8pq) | Distributed under Genkit or inherited packages. PartLink uses Node's `crypto.randomUUID` and supplies neither an output buffer nor model plugins. The affected generation path is absent from the assistant boundary. |
+| [glob matching](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4), [glob CLI](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g), [minimatch resource use](https://github.com/advisories/GHSA-g3hv-75wg-m249), [minimatch matching](https://github.com/advisories/GHSA-c859-jr93-m5j4), [development minimatch](https://github.com/advisories/GHSA-3924-r96c-gp9w) | Runtime copies are inherited through tools under the Genkit Google Cloud dependency graph. PartLink does not send repair inputs to CLI commands or file globs. The compatible top-level development copy was upgraded from 11.0.9 to 11.0.10 within its current parent ranges. The runtime glob and minimatch ranges do not reach the fully patched majors. |
+
+After the compatible development patch, the runtime and full audits both reported nine unique advisories, including the same two high-severity advisories. The original package-entry counts were unchanged because npm rolls findings up through affected parents. Neither audit reported critical findings. The local raw audit output is under `artifacts/phase9g/`.
+
+The audit does not establish exploitability by itself. The locally reviewed assistant boundary is same-origin, uses verified identity for account data, bounds body size and results, sets an execution deadline, and applies per-instance request limits. That limiter does not establish a shared deployment-wide quota. Before production, confirm the intended Vercel runtime configuration cannot activate the inherited propagators or expose the Developer UI, and resolve or explicitly review the residual transitive dependency risks. No exploit reproduction was run.
+
+The read-only Vercel connector denied access to project environment metadata. Hosted telemetry and provider settings therefore could not be verified from the control plane. Production homepage, About, sitemap, robots and Search Console verification returned HTTP 200. A clean Chromium session visiting the existing protected workspace ended on sign-in. The initial workspace response included `noindex, nofollow`.
+
+## Hosted integration
+
+The founder ran the existing masked Session Pooler verifier against the approved project and provided its output. It verified all six migrations and the reviewed reverse-sourcing checksum, RLS, restricted function grants, empty search paths, write guards and offer indexes. Three rollback-only identities passed invitation delivery, revision, consent, catalogue and offer isolation, withdrawal, revocation and mismatch rejection. Hosted readback exercised app logic for a synthetic accepted quote of UGX 175,000 and a fictional real-component-path result of UGX 74,500 in History. Workspace synchronization passed. The independent cleanup check reported zero remaining fixture users, sessions, imports, requests, invitations, offers or workspace rows. The identities were SQL test fixtures without login passwords or tokens.
+
+A separate read-only check of hosted Auth settings returned HTTP 200 with Google and email enabled. The anonymous Data API returned HTTP 401 with SQLSTATE `42501` for catalogue imports, sourcing requests, participants, offers and workspace records. The Playwright OAuth case uses a loopback authorization callback and validates PKCE. Live Google Sign-In and the fresh hosted browser Auth and sync run remain pending. The hosted browser run is deferred until the operator resolves the Auth Admin credential rotation.
+
+## Provider status
+
+The local Gemini key is present in ignored environment configuration, and the provider opt-in is unset. The verification used deterministic Local guidance. Controlled transports tested the Gemini adapter's restrictions, validation, timeout and failure paths. Those tests exercise simulated replies. No live Gemini inference or billing changes were made.
+
+## Connected repair and synthetic evaluations
+
+One Chromium journey starts with a technician's touchpad symptom, confirms the Arcfield A14, finds a reviewed private catalogue candidate, and checks a synthetic alternative. The question asks for the connector. The answer produces a documented mismatch for AX-T14-202 and prevents a sourcing draft for that part. The assistant presents AX-T14-201, confirms its documented fit and hands the selection and observed connector to PartRadar. Two suppliers exercise invite-only access, private catalogue search, field consent, offer revision and withdrawal. The technician compares the replies, ranks an explicitly preferred eligible supplier first, then verifies that withdrawal removes its priority. The accepted quote transfers UGX 85,000 per part and UGX 5,000 delivery to RepairIQ and reopens UGX 175,000 in History. Revoked and unauthorized accounts lose access. The assistant reads the accepted offer back and calculates the same cost. All accounts, parts and prices in this browser journey are controlled fixtures.
+
+| Evaluation | Result |
+| --- | --- |
+| PartVision | Expected model and part sets on 10/10 generated labels. In this sample set, the direct extracted-model sets also scored 10/10. No external network request or upload occurred. This set does not establish a recognition improvement or field accuracy. |
+| CatalogAI | 36/36 extracted fields across four lists, 7/8 retrieval or abstention decisions, 6/6 duplicate and conflict classifications. |
+| PartGraph | 12/12 decisions for both the previous and current engines, 12/12 expected sets of documented alternatives, zero unsafe recommendations in the held-out cases. The adversarial conflict excluded an explicitly opposed alternative that the previous rule exposed. |
+| Clarification | Asking for the revision first reduced two candidates to one for the tested revision B case. Five other observations were still needed for a confirmed fit. |
+| Reverse sourcing | Both eligible offers ranked above all eight blocked offers in the synthetic ranking set. Reviewed fit ranked ahead of a cheaper unverified reply. |
+| PartAdapt | 5/10 cold, 7/10 with previous exact-group corrections and 9/10 with explicitly confirmed adaptive feedback. The tests retain insufficient-evidence and mismatch decisions. |
+| Genkit | 8/8 intended task selections and 8/8 structured outputs. Boundary tests cover unauthenticated and cross-account access, request limits, a timeout, malformed provider output and private content exclusion. |
+
+These are synthetic engineering fixtures. No authorized publishable catalogue slice or commercial supplier participation was established for the evaluation.
+
+## Browser and accessibility evidence
+
+The production build, lint, typecheck and 99 unit tests passed. The full Chromium run passed 44 of 46 scenarios. Two scenarios shared account state with earlier tests. The final run passed all nine targeted scenarios after giving onboarding and the connected sourcing path independent fixture identities. Those nine include both previously failing cases and the earlier tests whose stored state exposed the coupling. The 46 distinct scenarios passed across the full run and corrected rerun.
+
+Computed Nunito, loaded font status and horizontal reflow passed at 390, 768 and 1440 px in both themes on the checked public, account and repair views. Chromium verified glyphs from the bundled Nunito font for the dashboard heading and assistant output. Browser checks covered keyboard operation, focus restoration, automated axe rules, the reduced-motion homepage, interrupted stage loading and OCR recovery. The guest workspace reflow checks also cover 320 and 1920 px. Physical-device, screen-reader and exhaustive cross-browser testing remain outside the verified scope. Updated screenshots are under `artifacts/phase9g/screens/` and `artifacts/phase9g/connected-screens/`.
+
+## Performance and reliability
+
+The loopback production build returned deterministic assistant results for 20 measured requests after one warm-up, with a 9.8 ms median and 23.7 ms p95. The measurement alternated identification and catalogue discovery using a synthetic fixture. The Next server working set at the end was about 170 MiB. The traced files referenced by the assistant total about 10.1 MiB before compression. The browser build emitted 54 JavaScript chunks totalling 413,745 gzip bytes summed per chunk.
+
+At 360 × 800 with a cold cache, 1.6 Mbps download, 150 ms latency and 4× CPU slowdown, three dashboard samples had a median first contentful paint of 1.05 s, Search ready at 4.88 s, and the first candidate visible at 6.38 s. The median search interaction took 0.97 s after readiness. Median transfer was 219 KiB and JavaScript heap was about 5.75 MiB at candidate display. The constrained browser regression also completed with OCR downloads blocked. The original three-second readiness target remains unmet.
+
+In the local workspace sync journey, the page recorded three successful reads, four successful writes and one revision conflict, with 5,436 response bytes and no OCR requests. The test also checked recovery after a blocked write, ownership isolation and exact retries. The isolated PostgreSQL sourcing scenarios exercised authorization and History using the actual migration code. Local simulation and endpoint timings do not establish hosted latency.
+
+## Release recommendation
+
+Hold production deployment. Rotate the disclosed Supabase Auth Admin credential and complete a fresh hosted email sign-in and cross-context workspace run with cleanup. Verify live Google sign-in separately. Obtain authorized deployment metadata for telemetry and review the two remaining high-severity advisory paths in the intended runtime. The measured mobile readiness also remains above target. The submission draft is ready for team details, judge-access confirmation and the owner's approval. No deployment or entry was submitted.

@@ -23,7 +23,8 @@ test("held-out synthetic PartGraph decisions preserve all six baseline verdicts"
     assert.deepEqual(fits.map(item => item.part.id), scenario.alternative ? [scenario.alternative] : []);
     for (const item of result.alternatives) assert.ok(!item.fit.evidence.some(row => row.disposition === "opposes"));
   }
-  console.log("Held-out decisions 9/9 baseline, 9/9 advanced; known-fit alternative sets 9/9; unsafe advanced recommendations 0.");
+  const total = heldOut.length;
+  console.log(`Held-out decisions ${total}/${total} baseline and advanced; known-fit alternative sets ${total}/${total}; unsafe advanced recommendations 0.`);
 });
 
 test("the ranked first clarification separates revision alternatives before shared dimensions", () => {

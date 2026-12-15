@@ -121,9 +121,16 @@ export function CatalogAI({ owner }: { owner: string }) {
     setNotice(""); setError("");
     setSaving(true);
     try {
+      const rows = confirmed.map(index => {
+        const draft = drafts[index]!;
+        const { supplierIssues } = preview.rows[index]!;
+        if (!supplierIssues.length) return draft;
+        return { ...draft, original: { ...draft.original, cells: draft.original.cells.map((cell, column) =>
+          supplierIssues.some(issue => issue.column === column) ? "" : cell) } };
+      });
       const response = await fetch("/api/account/catalogue", {
         method: "POST", headers: { "Content-Type": "application/json", "X-PartLink-Account": owner },
-        body: JSON.stringify({ source, rights: permission, authorized, rows: confirmed.map(index => drafts[index]) }),
+        body: JSON.stringify({ source, rights: permission, authorized, rows }),
       });
       const body = await response.json() as { count?: number; error?: string };
       if (!response.ok) throw new Error(body.error ?? "The reviewed import could not be saved.");
@@ -211,6 +218,9 @@ export function CatalogAI({ owner }: { owner: string }) {
             <div><strong>{result.part?.partNumber || draft.values.partNumber || "Line " + draft.original.line}</strong>
               <p>{result.part ? result.part.model + " · " + result.part.category : "Review the extracted fields"}</p></div>
             {(result.supplier || result.reference) && <p className="hint">Supplier offer {[result.supplier, result.reference].filter(Boolean).join(" · ")}</p>}
+            {result.supplierIssues.map(({ field, limit }) => <p key={field} className="catalogue-warning">
+              {field === "name" ? "Supplier name" : "Supplier record ID"} needs valid text of up to {limit} characters. This value will be omitted if you save the row.
+            </p>)}
             {result.part && <p className="hint">
               {result.part.price ? result.part.currency + " " + result.part.price : "Price missing"} ·{" "}
               {result.part.availability ?? "Availability missing"} ·{" "}

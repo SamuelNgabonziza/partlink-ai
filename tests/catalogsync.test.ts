@@ -114,3 +114,18 @@ test("mapped previews preserve CatalogAI limits and group offers by saved identi
   assert.equal(previewMappedCatalogue(withReferences).diagnostics.get("row-2")?.offerCount, 2);
   assert.deepEqual(suggestSupplierColumns(["Supplier", "Vendor", "Offer ID"]), { name: undefined, reference: 2 });
 });
+
+test("invalid optional supplier annotations do not reject otherwise valid catalogue fields", () => {
+  const grid = parseImport(["Maker,Model,Part,Category,Supplier,Offer ID",
+    `Lab,Test L5,LAB-A-1,display,Training A,${"X".repeat(65)}`,
+    `Lab,Test L5,,display,${"Y".repeat(121)},TRAIN-B`].join("\n"), true, ",");
+  const drafts = mappedRows(grid, { manufacturer: 0, model: 1, partNumber: 2, category: 3 });
+  const { rows } = previewMappedCatalogue(drafts, suggestSupplierColumns(grid.headings));
+  assert.equal(rows[0]?.part?.partNumber, "LAB-A-1");
+  assert.equal(rows[0]?.error, "");
+  assert.equal(rows[0]?.supplier, "Training A");
+  assert.equal(rows[0]?.reference, "");
+  assert.deepEqual(rows[0]?.supplierIssues, [{ field: "reference", column: 5, limit: 64 }]);
+  assert.equal(rows[1]?.part, null);
+  assert.deepEqual(rows[1]?.supplierIssues, [{ field: "name", column: 4, limit: 120 }]);
+});

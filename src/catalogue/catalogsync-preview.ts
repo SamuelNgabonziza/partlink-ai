@@ -158,19 +158,27 @@ export function suggestSupplierColumns(headings: readonly string[]): SupplierCol
     reference: match(["supplier record id", "supplier reference", "offer id", "vendor reference"]) };
 }
 
-type MappedRow = RowReference & { line: number; part: PrivatePart | null; error: string; supplier: string; reference: string };
+type SupplierIssue = { field: keyof SupplierColumns; column: number; limit: number };
+type MappedRow = RowReference & { line: number; part: PrivatePart | null; error: string; supplier: string; reference: string; supplierIssues: SupplierIssue[] };
 
 export function previewMappedCatalogue(drafts: readonly DraftImport[], columns: SupplierColumns = {}) {
   if (drafts.length > maxImportRows) throw new Error("Use no more than 50 rows per import.");
   const rows: MappedRow[] = drafts.map(({ values, original }, index) => {
     const ref = { ...rowReference(index), line: original.line };
+    const supplierIssues: SupplierIssue[] = [];
+    function annotation(field: keyof SupplierColumns, limit: number) {
+      const column = columns[field];
+      if (column === undefined) return "";
+      try { return cleanText(original.cells[column] ?? "", limit); }
+      catch { supplierIssues.push({ field, column, limit }); return ""; }
+    }
+    const supplier = annotation("name", 120);
+    const reference = annotation("reference", 64);
     try {
       const part = readPart(values);
-      const supplier = cleanText(original.cells[columns.name ?? -1] ?? "", 120);
-      const reference = cleanText(original.cells[columns.reference ?? -1] ?? "", 64);
-      return { ...ref, part, supplier, reference, error: "" };
+      return { ...ref, part, supplier, reference, supplierIssues, error: "" };
     } catch (issue) {
-      return { ...ref, part: null, supplier: "", reference: "", error: issue instanceof Error ? issue.message : "Review the imported row." };
+      return { ...ref, part: null, supplier, reference, supplierIssues, error: issue instanceof Error ? issue.message : "Review the imported row." };
     }
   });
   const result = analyze(rows.flatMap(row => {

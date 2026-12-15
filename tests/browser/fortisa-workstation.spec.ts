@@ -10,6 +10,10 @@ test("the workspace command name and modal support keyboard navigation", async (
   const dialog = page.getByRole("dialog", { name: "Workspace actions" });
   const search = dialog.getByRole("searchbox");
   await expect(trigger).toHaveAttribute("aria-keyshortcuts", "Control+K Meta+K");
+  await expect(page.locator(".command-dialog input")).toHaveCount(0);
+  await expect(page.locator(".workspace-tools .module-card")).toHaveCount(0);
+  await openDisclosure(page, "Explore PartLink tools and local activity");
+  await expect(page.locator(".workspace-tools .module-card")).toHaveCount(5);
   const result = await new AxeBuilder({ page }).include(".command-control").withRules(["label-content-name-mismatch"]).analyze();
   expect(result.violations).toEqual([]);
 

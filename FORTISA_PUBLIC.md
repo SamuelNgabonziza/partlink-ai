@@ -13,4 +13,4 @@ The public guest journey includes labelled synthetic examples. These examples ar
 
 ## Local development status
 
-The Phase 10C.2 workstation adds browser-local CatalogSync preview diagnostics to CatalogAI. Reviewers can see separate supplier offers, exact duplicates, differing specifications and reported prices before choosing a record to save privately. The preview needs no external service. This work is available in the local development workspace. The public application still serves the existing release. [CatalogSync contract](docs/catalogsync/CONTRACT.md)
+The local Fortisa workstation adds browser-local CatalogSync preview diagnostics to CatalogAI. Reviewers can see separate supplier offers, exact duplicates, differing specifications and reported prices before choosing a record to save privately. Invalid optional supplier annotations are flagged and left out of the saved row. The preview needs no external service. The public application still serves the existing release. Production readiness depends on the dependency and host telemetry review. [CatalogSync contract](docs/catalogsync/CONTRACT.md)

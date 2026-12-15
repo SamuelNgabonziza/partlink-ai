@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowRight, Bookmark, Camera, Check, Clock3, Compass, Laptop, LayoutGrid, Plus, Radar, Search, Settings, Wrench } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { catalogue, describeModel } from "../workflow/demo-catalogue.ts";
@@ -426,8 +426,12 @@ function Dashboard({ account, canSupply, data, ranking, onStart, onOpen, onModul
   heading: { current: HTMLHeadingElement | null };
   onHistory: () => void;
 }) {
-  const frequent = catalogue.manufacturers.filter(item => (data.manufacturerCounts[item.id] ?? 0) > 0)
-    .sort((first, second) => (data.manufacturerCounts[second.id] ?? 0) - (data.manufacturerCounts[first.id] ?? 0));
+  const [showTools, setShowTools] = useState(false);
+  const restoreTools = useCallback((details: HTMLDetailsElement | null) => {
+    if (details?.open) setShowTools(true);
+  }, []);
+  const frequent = showTools && !account ? catalogue.manufacturers.filter(item => (data.manufacturerCounts[item.id] ?? 0) > 0)
+    .sort((first, second) => (data.manufacturerCounts[second.id] ?? 0) - (data.manufacturerCounts[first.id] ?? 0))[0] : undefined;
   const completed = familiarRepair(catalogue, ranking);
   return <>
     <section className="overview-hero premium-hero">
@@ -471,16 +475,19 @@ function Dashboard({ account, canSupply, data, ranking, onStart, onOpen, onModul
         <button className="button quiet" onClick={onHistory}>View history <ArrowRight size={16} aria-hidden /></button>
       </Panel>
     </div>}
-    <details className="disclosure workspace-tools">
+    <details ref={restoreTools} className="disclosure workspace-tools" onToggle={event => {
+      if (event.currentTarget.open) setShowTools(true);
+    }}>
       <summary>Explore PartLink tools{!account && " and local activity"}</summary>
-      <ModuleCards onOpen={onModule} />
-      {!account && <Panel title="Activity" description="Local workspace totals.">
-        {data.preferences.remember ? <dl className="activity-stats">
-          <div><dt>Confirmations</dt><dd>{Object.values(data.manufacturerCounts).reduce((sum, count) => sum + count, 0)}</dd></div>
-          <div><dt>Saved jobs</dt><dd>{data.jobs.length}</dd></div>
-          {frequent[0] && <div><dt>Most selected</dt><dd>{frequent[0].name}</dd></div>}
-        </dl> : <Empty>Activity appears after you turn on local history.</Empty>}
-      </Panel>}
+      {showTools && <><ModuleCards onOpen={onModule} />
+        {!account && <Panel title="Activity" description="Local workspace totals.">
+          {data.preferences.remember ? <dl className="activity-stats">
+            <div><dt>Confirmations</dt><dd>{Object.values(data.manufacturerCounts).reduce((sum, count) => sum + count, 0)}</dd></div>
+            <div><dt>Saved jobs</dt><dd>{data.jobs.length}</dd></div>
+            {frequent && <div><dt>Most selected</dt><dd>{frequent.name}</dd></div>}
+          </dl> : <Empty>Activity appears after you turn on local history.</Empty>}
+        </Panel>}
+      </>}
     </details>
   </>;
 }

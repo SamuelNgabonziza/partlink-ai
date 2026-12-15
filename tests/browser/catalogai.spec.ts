@@ -144,8 +144,9 @@ test("CatalogSync previews supplier rows locally and saves only the explicitly r
   });
   const header = "Manufacturer,Device model,Part number,Category,Connector,Price,Currency,Supplier,Offer ID";
   const first = "Fictionlab,Bench C2,LAB-CS-101,touchpad,wide,12000,UGX,Synthetic supplier A,SYN-A";
+  const overlongReference = "X".repeat(65);
   const lines = [header, first, first,
-    "Fictionlab,Bench C2,LAB_CS_101,touchpad,narrow,75,KES,Synthetic supplier B,SYN-B",
+    `Fictionlab,Bench C2,LAB_CS_101,touchpad,narrow,75,KES,Synthetic supplier B,${overlongReference}`,
     "Fictionlab,Bench C2,,touchpad,narrow,10,USD,Synthetic supplier C,SYN-C"].join("\n");
   const batch = Array.from({ length: 50 }, (_, i) => `Fictionlab,Bench C2,LAB-ST-${i},touchpad,wide,12000,UGX,Synthetic supplier A,LOAD-${i}`);
   const preview = page.getByRole("region", { name: "2. Review columns and records" });
@@ -173,7 +174,9 @@ test("CatalogSync previews supplier rows locally and saves only the explicitly r
   await expect(preview.getByText(/Conflicting specifications: connector/)).toHaveCount(3);
   await expect(preview.getByText(/Reported prices differ/)).toHaveCount(3);
   await expect(preview.getByText(/Different source identifiers/)).toHaveCount(3);
-  await expect(preview.getByText("Supplier offer Synthetic supplier B · SYN-B")).toBeVisible();
+  await expect(preview.getByText("Supplier offer Synthetic supplier B", { exact: true })).toBeVisible();
+  await expect(preview.getByText(/Supplier record ID needs valid text of up to 64 characters. This value will be omitted/)).toBeVisible();
+  await expect(preview.getByRole("checkbox", { name: "Confirm reviewed row 4" })).toBeEnabled();
   const correctedChoice = preview.getByRole("checkbox", { name: "Confirm reviewed row 5" });
   await expect(correctedChoice).toBeDisabled();
   const editor = preview.locator("summary").filter({ hasText: "Edit fields or view original row 5" });
@@ -217,8 +220,12 @@ test("CatalogSync previews supplier rows locally and saves only the explicitly r
   await expect(page.getByText("Select only one record per manufacturer, model and part number.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Save 2 reviewed records" })).toBeDisabled();
   await firstChoice.uncheck();
+  const post = page.waitForRequest(request => request.method() === "POST" && new URL(request.url()).pathname === endpoint);
   await page.getByRole("button", { name: "Save 1 reviewed records" }).click();
   await expect(page.getByText("1 reviewed records saved to your private catalogue.")).toBeVisible();
+  const requestBody = (await post).postDataJSON();
+  expect(requestBody.rows[0].original.cells.slice(-2)).toEqual(["Synthetic supplier B", ""]);
+  expect(JSON.stringify(requestBody)).not.toContain(overlongReference);
   const writes = requests.filter(request => request.method !== "GET");
   expect(writes).toEqual([{ path: endpoint, method: "POST", origin: base }]);
   const saved = await page.request.get(endpoint, { headers: apiHeaders });

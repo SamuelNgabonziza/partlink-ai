@@ -36,6 +36,7 @@
     "src/**/*.tsx",
     "data/**/*.ts",
     "tests/browser/**/*.ts",
+    "tests/*.test.ts",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],

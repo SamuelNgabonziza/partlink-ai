@@ -10,6 +10,8 @@ playwright-report/
 .playwright-mcp/
 .genkit/
 artifacts/
+# Raw n8n export contains private deployment metadata. Keep sanitized fixtures in tests/fixtures/.
+/docs/catalogsync/PartLink - CatalogSync V1.json
 research/
 design/
 data/catalogue/*

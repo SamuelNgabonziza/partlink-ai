@@ -1,0 +1,16 @@
+# PartLink AI by Fortisa TIL
+
+PartLink AI is a Uganda-first electronics repair workspace for identifying devices, checking replacement-part compatibility, comparing supplier responses and preparing repair quotations. The current workflow focuses on laptop keyboards and touchpads. [Public application](https://partlink-ai.vercel.app/) · [Project vision](docs/PROJECT_VISION.md)
+
+- **PartVision** accepts typed identifiers and can read a label using browser-local OCR. The user confirms the match.
+- **CatalogAI** helps an account owner review and import catalogue records they have permission to use privately.
+- **PartGraph** checks the exact model, component and observed configuration against reviewed evidence. Listings and OCR results can suggest candidates. A fit verdict comes from the evidence.
+- **PartRadar** supports manual supplier replies and permission-based invitations and offers. The supplier's statement is the source for reported availability.
+- **RepairIQ** calculates estimates in supported currencies from the costs and charges entered for the job.
+- **PartAdapt** can use opted-in repair feedback and preferences to rank candidates on the current browser. It applies the same compatibility and offer-eligibility checks.
+
+The public guest journey includes labelled synthetic examples. These examples are for training and demonstration. Signed-in users can access account-scoped imports and, where their role permits it, share requests with invited suppliers. The repair assistant provides Local guidance by default. [Catalogue data handling](docs/CATALOGAI.md) · [Supplier access](docs/REVERSE_SOURCING.md) · [Assistant capabilities](docs/GENKIT_ASSISTANT.md)
+
+## Local development status
+
+The Phase 10C.2 workstation adds browser-local CatalogSync preview diagnostics to CatalogAI. Reviewers can see separate supplier offers, exact duplicates, differing specifications and reported prices before choosing a record to save privately. The preview needs no external service. This work is available in the local development workspace. The public application still serves the existing release. [CatalogSync contract](docs/catalogsync/CONTRACT.md)

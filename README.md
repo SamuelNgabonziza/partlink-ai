@@ -2,6 +2,8 @@
 
 PartLink AI is a proposed Uganda-first platform for identifying electronics, checking replacement-part compatibility, and sourcing the right part. Its first users would be laptop repair technicians. The commercial ambition extends to device owners, retailers, and suppliers across East Africa and, after local validation, other markets.
 
+See the [Fortisa TIL public project overview](FORTISA_PUBLIC.md) for the implemented workflow and its data boundaries.
+
 **Status on 28 November 2026.** The local technician workspace has an editable design handoff, light and dark themes, and a product landing page. Its browser workflow uses a synthetic catalogue. The restricted HP catalogue remains available to the isolated research fixture and its tests. [Pre-event baseline](docs/PRE_EVENT_BASELINE.md) · [Phase 4 work record](docs/PHASE_4_WORK_LOG.md) · [Design system](design/design-system/README.md)
 
 ## Proposed first release

@@ -19,6 +19,7 @@ import { Empty, Feedback, Panel, errorMessage } from "./ui";
 import { deleteWorkspace, updateWorkspace, useWorkspace } from "./use-workspace";
 import { AppearancePicker, AppearanceToggle, setAppearance } from "./appearance";
 import { Brand } from "./brand";
+import { WorkspaceCommands } from "./workspace-commands";
 import { ModuleCards } from "./module-cards";
 import type { ModuleId } from "./module-cards";
 import { loadRepairStage, RepairStage } from "./repair-stage";
@@ -46,6 +47,8 @@ const stepHelp = [
   "Review your costs and save the repair so you can return to it in History.",
 ] as const;
 const stepPaths = ["identify", "compatibility", "sourcing", "quotation"] as const;
+const assistantPrompts = ["Help me identify a device or read its label.", "Help me understand what evidence is needed to check fit.",
+  "Help me compare supplier offers for a replacement component.", "Help me prepare a repair estimate."] as const;
 type Step = 0 | 1 | 2 | 3;
 type Candidates = ReturnType<typeof identifyCandidates>;
 
@@ -53,6 +56,13 @@ function recordNavigation(view: View, step: Step) {
   const path = view === "dashboard" ? "" : view === "job" ? "#repair/" + stepPaths[step] : "#" + view;
   if (path === window.location.hash) return;
   window.history.pushState(null, "", window.location.pathname + window.location.search + path);
+}
+
+function focusLabelUpload() {
+  const input = document.getElementById("label-image");
+  const disclosure = input?.closest("details");
+  if (disclosure) disclosure.open = true;
+  input?.focus();
 }
 
 export function Workspace({ accountMenu }: { accountMenu?: ReactNode }) {
@@ -156,12 +166,7 @@ export function RepairWorkspace({ data, error, update, account, accountMenu, ini
     setFurthest(modelId ? 1 : 0);
     if (modelId) update(current => rememberDevice(current, modelId));
     navigate("job", modelId ? 1 : 0);
-    if (scan) requestAnimationFrame(() => {
-      const input = document.getElementById("label-image");
-      const disclosure = input?.closest("details");
-      if (disclosure) disclosure.open = true;
-      input?.focus();
-    });
+    if (scan) requestAnimationFrame(focusLabelUpload);
   }
 
   function openModule(id: ModuleId) {
@@ -276,12 +281,26 @@ export function RepairWorkspace({ data, error, update, account, accountMenu, ini
             <Link href="/account/sourcing" prefetch={false}><Radar size={19} aria-hidden /> <span>{account.canSource ? "Sourcing" : "Inbox"}</span></Link>}
         </div>)}
       </nav>
+      <p className="sidebar-foot">Identify. Verify. Source. Repair.</p>
     </aside>
     <div className="app-body">
       <header className="topbar"><span className="breadcrumb">{workspaceLabel} <small aria-hidden>›</small> <strong>{navigation.find(item => item.id === view)?.label}</strong></span>
-        <div className="actions top-actions"><Link href="/about" prefetch={false}>Product site</Link>
+        <div className="actions top-actions"><WorkspaceCommands commands={[
+          { label: "Overview", keywords: "home dashboard", run: () => navigate("dashboard") },
+          { label: "Resume current repair", keywords: "job stages", run: () => navigate("job") },
+          { label: "Scan a device label", keywords: "camera OCR identify", run: () => {
+            navigate("job", 0);
+            requestAnimationFrame(focusLabelUpload);
+          } },
+          { label: "Assistant", keywords: "guidance help", href: "/assistant" },
+          { label: "History", keywords: "saved devices repairs drafts", run: () => navigate("history") },
+          { label: "Settings", keywords: "appearance privacy", run: () => navigate("settings") },
+          ...(account ? [{ label: "Private catalogue", keywords: "parts imports", href: "/account/catalogue" }] : []),
+          ...(account?.canSource ? [{ label: "Supplier sourcing", keywords: "requests offers", href: "/account/sourcing" }] :
+            account?.canSupply ? [{ label: "Supplier inbox", keywords: "requests offers", href: "/account/sourcing" }] : []),
+        ]} /><Link href="/about" prefetch={false}>Product site</Link>
           {accountMenu || <Link href="/auth/sign-in" prefetch={false}>Sign in</Link>}<AppearanceToggle /></div></header>
-      <main id="main-content" tabIndex={-1} className={"content " + (view === "dashboard" ? "overview" : "")}>
+      <main id="main-content" tabIndex={-1} className={"content " + (view === "dashboard" ? "overview" : view === "job" ? "workstation-content" : "")}>
         {view !== "dashboard" && view !== "job" && <div className="heading">
           <div><h1 ref={title} tabIndex={-1}>{activeTitle}</h1>
             <p>{view === "history" ? (account ? "Find the devices and repairs saved to your account." : "Find repairs and devices saved on this browser.") :
@@ -329,10 +348,17 @@ export function RepairWorkspace({ data, error, update, account, accountMenu, ini
           <div className="section-heading repair-heading">
             <div><h1 id="repair-stage-heading" ref={stage} tabIndex={-1}>{steps[visibleStep]}</h1>
               <p>{stepHelp[visibleStep]}</p></div>
-            {draft.modelId && visibleStep > 0 && <span className="subtle-chip">{describeModel(draft.modelId)}</span>}
+            <div className="actions workstation-context">
+              {jobId && <span className="subtle-chip" translate="no">Repair {jobId.slice(0, 8)}</span>}
+              {draft.modelId && visibleStep > 1 && <span className="subtle-chip">{describeModel(draft.modelId)}</span>}
+              <Link className="button quiet" href="/assistant" prefetch={false} onNavigate={() => {
+                try { sessionStorage.setItem("partlink.assistant.draft", assistantPrompts[visibleStep]); }
+                catch { /* The assistant remains available without browser storage. */ }
+              }}><Compass size={16} aria-hidden />Get help with this step</Link>
+            </div>
           </div>
           {visibleStep === 0 && <Identification key={searchSeed.revision} initialQuery={searchSeed.value} onConfirm={confirmDevice}
-            ranking={ranking} privateOwner={account?.owner} />}
+            ranking={ranking} privateOwner={account?.owner} recent={data.recent} />}
           {visibleStep === 1 && <RepairStage stage={fitStage} label="compatibility" stageProps={{
             draft, suggestedPartIds: partSuggestions, change: changeFit, checked: fitChecked, ranking, onFeedback: recordFeedback,
             onCheck: () => setFitChecked(true), onNext: () => goToStep(2),
@@ -367,6 +393,16 @@ export function RepairWorkspace({ data, error, update, account, accountMenu, ini
               {jobId && <p role="status">{account.repairStatus(jobId)}</p>}
             </details>
           </div>}
+          {!account && draft.modelId && (visibleStep === 1 || visibleStep === 2) && <details className="disclosure">
+            <summary>Save and finish later</summary>
+            {data.preferences.remember ? <div className="actions">
+              <button type="button" className="button secondary" onClick={save}>Save draft on this device</button>
+              {jobId && <button type="button" className="button quiet" onClick={() => navigate("history")}>Open History</button>}
+            </div> : <div className="stack">
+              <p className="hint">Turn on local history if you want to keep this draft in this browser.</p>
+              <button type="button" className="button quiet" onClick={() => navigate("settings")}>Open storage settings</button>
+            </div>}
+          </details>}
         </>}
       </main>
     </div>

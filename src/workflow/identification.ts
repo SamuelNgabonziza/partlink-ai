@@ -32,6 +32,21 @@ function oneVisualSubstitution(observed: string, expected: string) {
 const modelField = /\bMODEL(?:[ \t]+(?:NUMBER|NO\.?))?(?:[ \t]*[:#][ \t]*|[ \t]+)([A-Z0-9][A-Z0-9./_-]*)/g;
 const partField = /\b(?:PART(?:[ \t]+(?:NUMBER|NO\.?))?|P[ \t]*\/[ \t]*N)(?:[ \t]*[:#][ \t]*|[ \t]+)([A-Z0-9][A-Z0-9./_-]*)/g;
 
+function labelText(input: string) {
+  return input.slice(0, 4000).normalize("NFKC").toUpperCase().replace(/[‐‑‒–—―]/g, "-")
+    .replace(/\b(?:S[ \t]*\/[ \t]*N|SERIAL(?:[ \t]+(?:NUMBER|NO\.?))?)[ \t:#].*$/gm, "");
+}
+
+export function extractLabelIdentifiers(input: string) {
+  const text = labelText(input);
+  const unique = (pattern: RegExp) => {
+    const values = new Set(Array.from(text.matchAll(pattern), match => match[1]!)
+      .filter(value => value.length <= 80 && /\d/.test(value)));
+    return values.size === 1 ? [...values][0]! : "";
+  };
+  return { model: unique(modelField), part: unique(partField) };
+}
+
 function readStructured(values: readonly string[], identifiers: readonly string[], permitCorrection: boolean) {
   const byValue = new Map<string, IdentifierMatch>();
   for (const value of values) {
@@ -49,8 +64,7 @@ function readStructured(values: readonly string[], identifiers: readonly string[
 
 export function identifyCandidates(catalogue: Catalogue, input: string, options: IdentificationOptions = {}) {
   const source = options.source ?? "typed";
-  const raw = input.slice(0, 4000).normalize("NFKC").toUpperCase().replace(/[‐‑‒–—―]/g, "-")
-    .replace(/^[ \t]*(?:S[ \t]*\/[ \t]*N|SERIAL(?:[ \t]+(?:NUMBER|NO\.?))?)[ \t:#].*$/gm, "");
+  const raw = labelText(input);
   const text = words(raw.replace(modelField, " ").replace(partField, " "));
   const modelValues = [...raw.matchAll(modelField)].map(match => words(match[1]!));
   const partValues = [...raw.matchAll(partField)].map(match => words(match[1]!));

@@ -233,7 +233,11 @@ function OfferComparison({ request, actor, offers, reviewed, quote }: { request:
     {quote && accepted && <section id="repairiq" className="stack" aria-label="RepairIQ estimate">
       <h2>RepairIQ estimate</h2><p>{request.training ? "Synthetic offer" : "Selected supplier reply"} · {accepted.offer.offered_part} · {accepted.offer.supplier_label}</p>
       {accepted.fit?.decision.verdict !== "documented-compatible" && <p className="hint">Provisional estimate. Confirm compatibility before ordering.</p>}
-      <SourcingEstimate key={accepted.offer.id} initial={quoteFromReply(request, accepted.offer)} />
+      <SourcingEstimate key={accepted.offer.id} initial={quoteFromReply(request, accepted.offer)} identity={{
+        device: request.device_model,
+        partNumber: accepted.offer.offered_part,
+        status: request.training ? "synthetic" : accepted.fit?.decision.verdict === "documented-compatible" ? undefined : "provisional",
+      }} />
     </section>}
   </>;
 }

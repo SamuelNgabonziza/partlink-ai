@@ -31,14 +31,17 @@ export function RepairAssistant({ owner }: { owner: string | undefined }) {
   useEffect(() => () => active.current?.abort(), []);
   const openQuestion = useEffectEvent(() => {
     let question: string | null;
+    let draft: string | null;
     try {
       question = sessionStorage.getItem("partlink.assistant.question");
+      draft = sessionStorage.getItem("partlink.assistant.draft");
       sessionStorage.removeItem("partlink.assistant.question");
+      sessionStorage.removeItem("partlink.assistant.draft");
     } catch { return; }
     if (question?.trim()) {
       setMessage(question.slice(0, 640));
       void ask(undefined, {}, undefined, question.slice(0, 640));
-    }
+    } else if (draft?.trim()) setMessage(draft.slice(0, 640));
   });
   useEffect(() => {
     const frame = requestAnimationFrame(() => openQuestion());

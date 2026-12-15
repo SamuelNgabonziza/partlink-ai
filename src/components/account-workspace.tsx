@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { describeModel } from "../workflow/demo-catalogue";
+import { catalogue, describeModel } from "../workflow/demo-catalogue";
 import { currencies, formatMoney, isCurrency } from "../workflow/quotation";
 import { emptyWorkspace, readWorkspace } from "../workflow/storage";
 import type { Preferences, SavedJob, Workspace as WorkspaceData } from "../workflow/storage";
@@ -64,6 +64,7 @@ export function AccountWorkspace({ owner, account, experience, workspaceLabel, a
   }, [store, owner]);
 
   const [notice, setNotice] = useState("");
+  const [historySearch, setHistorySearch] = useState("");
   const [deleting, setDeleting] = useState<{ kind: Kind; id: string; name: string } | null>(null);
   const deletionDialog = useRef<HTMLDialogElement>(null);
   const deleteTrigger = useRef<HTMLButtonElement | null>(null);
@@ -84,6 +85,12 @@ export function AccountWorkspace({ owner, account, experience, workspaceLabel, a
     if (value && "modelId" in value) recent.push(value.modelId);
   }
   jobs.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+  const historyQuery = historySearch.trim().toLowerCase();
+  const matchesHistory = (...values: (string | undefined)[]) => values.join(" ").toLowerCase().includes(historyQuery);
+  const visibleJobs = jobs.filter(job => matchesHistory(describeModel(job.draft.modelId),
+    catalogue.parts.find(part => part.id === job.draft.partId)?.partNumber, job.savedAt.slice(0, 10)));
+  const visibleDevices = recent.filter(id => matchesHistory(describeModel(id), id));
+  const visibleSourcing = sourcingHistory?.filter(entry => matchesHistory(entry.model, entry.partNumber));
   const data: WorkspaceData = { ...emptyWorkspace, jobs, recent, preferences };
   const base = (kind: Kind, id: string) => revisions.get(recordRef(kind, id)) ?? 0;
 
@@ -208,35 +215,39 @@ export function AccountWorkspace({ owner, account, experience, workspaceLabel, a
           status + ". Open Sync settings to review this device.";
       },
       renderHistory: (open, start) => <div className="grid history-layout">
+        <label className="history-search account-history-search">Search account History
+          <input type="search" value={historySearch} maxLength={100} onChange={event => setHistorySearch(event.target.value)} placeholder="Device, part or saved date" />
+        </label>
         <Panel title="Cloud repair history" description="Open saved repairs to recover a draft or update its quotation.">
-          {jobs.length ? <ul className="item-list">{jobs.map(job => {
+          {visibleJobs.length ? <ul className="item-list">{visibleJobs.map(job => {
             const value = retained.get("repair/" + job.id) as StoredJobPayload | undefined;
             return <li key={job.id}><span><strong>{describeModel(job.draft.modelId)}</strong><small>{mark("repair", job.id)}</small>
               {value?.assessment && <small>Synthetic fit · {verdictLabels[value.assessment.verdict]}</small>}
               {value?.quotation && <small>{formatMoney(value.quotation.totals.revenueMinor, job.draft.currency)} estimated quote</small>}
+              <small>Saved <time dateTime={job.savedAt}>{job.savedAt.slice(0, 10)}</time></small>
               </span><div className="actions">
                 <button type="button" className="button secondary" onClick={() => open(job)}>Open job</button>
                 {state.records["repair/" + job.id]?.payload && <button type="button" className="button quiet"
                   onClick={event => prepareDelete("repair", job.id, describeModel(job.draft.modelId), event.currentTarget)}>Delete cloud repair</button>}
               </div></li>;
-          })}</ul> : <Empty>{historyMessage || "No repairs saved to this account yet."}</Empty>}
+          })}</ul> : <Empty>{historyMessage || (historyQuery ? "No saved repairs match this search." : "No repairs saved to this account yet.")}</Empty>}
           <div className="actions"><button type="button" className="button secondary" onClick={start}>Start a repair</button>
             <button type="button" className="button quiet" onClick={() => void store.refresh()}>Refresh cloud history</button>
             {state.next && <button type="button" className="button quiet" onClick={() => void store.refresh(true)}>Load more account records</button>}</div>
         </Panel>
         <Panel title="Saved devices" description="These model selections belong to your PartLink account.">
-          {recent.length ? <ul className="item-list">{recent.map(id => <li key={id}><span><strong>{describeModel(id)}</strong>
+          {visibleDevices.length ? <ul className="item-list">{visibleDevices.map(id => <li key={id}><span><strong>{describeModel(id)}</strong>
             <small>{mark("device", id)}</small></span>{state.records["device/" + id]?.payload && <button type="button" className="button quiet"
               onClick={event => prepareDelete("device", id, describeModel(id), event.currentTarget)}>Delete cloud device</button>}</li>)}</ul>
-            : <Empty>{historyMessage || "No devices saved to this account yet."}</Empty>}
+            : <Empty>{historyMessage || (historyQuery ? "No saved devices match this search." : "No devices saved to this account yet.")}</Empty>}
         </Panel>
         {canSource && <Panel title="Accepted sourcing estimates" description="Reopen the selected parts and supplier costs from your requests.">
-          {sourcingHistory?.length ? <ul className="item-list">{sourcingHistory.map(entry => <li key={entry.requestId}>
+          {visibleSourcing?.length ? <ul className="item-list">{visibleSourcing.map(entry => <li key={entry.requestId}>
             <span><strong>{entry.model}</strong><small>{entry.partNumber} · {formatMoney(entry.sourcingMinor, entry.currency)} sourcing cost</small>
               {entry.training && <small>Synthetic demonstration</small>}</span>
             <Link className="button secondary" prefetch={false}
               href={"/account/sourcing?request=" + encodeURIComponent(entry.requestId) + "&quote=1"}>Open accepted terms</Link>
-          </li>)}</ul> : <Empty>{sourcingHistory ? "No accepted offers in your sourcing history yet." : "Sourcing history is temporarily unavailable."}</Empty>}
+          </li>)}</ul> : <Empty>{sourcingHistory ? (historyQuery ? "No accepted offers match this search." : "No accepted offers in your sourcing history yet.") : "Sourcing history is temporarily unavailable."}</Empty>}
         </Panel>}
       </div>,
     }} />

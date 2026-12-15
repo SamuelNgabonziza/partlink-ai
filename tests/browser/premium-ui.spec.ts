@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { expectNunitoMatrix, expectRenderedNunito } from "./nunito";
 
-const images = "artifacts/phase9f/after";
+const images = process.env.PARTLINK_PREMIUM_ARTIFACTS ?? "artifacts/phase9f/after";
 
 async function capture(page: Page, name: string) {
   await expectNunitoMatrix(page, name);

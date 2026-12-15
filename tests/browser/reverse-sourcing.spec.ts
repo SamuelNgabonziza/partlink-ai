@@ -184,7 +184,7 @@ test("a repair starts in the assistant and reaches an accepted supplier quote an
   } finally { await Promise.all(contexts.map(context => context.close())); }
 });
 
-test("real-component path reopens the accepted supplier costs in the technicianâ€™s History", async ({ page, browser }) => {
+test("real-component path reopens accepted costs and prints only the customer quotation", async ({ page, browser, browserName }, testInfo) => {
   test.skip(process.env.PARTLINK_SOURCING_DB_TEST !== "1", "Requires the isolated PostgreSQL sourcing fixture");
   test.setTimeout(90_000);
   const context = await browser.newContext({ baseURL: "http://127.0.0.1:3100" });
@@ -237,6 +237,33 @@ test("real-component path reopens the accepted supplier costs in the technicianâ
     await expect(page.getByLabel("Component cost per unit")).toHaveValue("72000");
     await expect(page.getByLabel("Transport expenses")).toHaveValue("2500");
     await expect(page.getByText("Provisional estimate. Confirm compatibility before ordering.")).toBeVisible();
+
+    const requestDetails = page.getByText("Synthetic fixture exercising the non-training request path.", { exact: true });
+    await expect(requestDetails).toBeVisible();
+    await page.emulateMedia({ media: "print" });
+    await expect(requestDetails).toBeHidden();
+    await expect(page.locator("body > .printable-quote")).toHaveCount(0);
+    await page.emulateMedia({ media: "screen" });
+
+    await page.getByLabel("Customer charge for parts").fill("100000");
+    await page.getByRole("button", { name: "Calculate quotation" }).click();
+    await page.evaluate(() => { window.print = () => { document.documentElement.dataset.printInvoked = "true"; }; });
+    await page.getByRole("button", { name: "Print quotation" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-print-invoked", "true");
+
+    await page.emulateMedia({ media: "print", colorScheme: "dark" });
+    const quotation = page.getByRole("article", { name: "PartLink AI repair quotation" });
+    await expect(quotation).toBeVisible();
+    await expect(quotation.locator("dd")).toHaveText(["Bench Q24", "Q24-COVER", "1", /UGX\s+100,000/]);
+    await expect(quotation.getByText("Provisional estimate. Confirm compatibility before ordering.")).toBeVisible();
+    await expect(requestDetails).toBeHidden();
+    await expect(page.getByRole("banner", { includeHidden: true })).toBeHidden();
+    await expect(page.locator(".sourcing-hub")).toBeHidden();
+    await expect(page.getByText("Estimated gross profit", { exact: true })).toBeHidden();
+    expect(await page.locator("body > :visible").evaluateAll(nodes => nodes.map(node => node.className))).toEqual(["printable-quote"]);
+    if (browserName === "chromium") {
+      await page.pdf({ path: testInfo.outputPath("customer-quotation.pdf"), displayHeaderFooter: true, preferCSSPageSize: true });
+    }
     await supplier.goto("/account/workspace#history");
     await expect(supplier.getByRole("region", { name: "Accepted sourcing estimates" })).toHaveCount(0);
   } finally { await context.close(); }

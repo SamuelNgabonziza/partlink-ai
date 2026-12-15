@@ -31,19 +31,28 @@ export async function decodeLabel(file: File): Promise<ImageBitmap> {
   return bitmap;
 }
 
-export function drawCrop(bitmap: ImageBitmap, margins: CropMargins, canvas: HTMLCanvasElement): void {
+export function drawCrop(bitmap: ImageBitmap, trim: CropMargins, canvas: HTMLCanvasElement, rotation = 0): void {
+  const margins = [trim,
+    { left: trim.top, top: trim.right, right: trim.bottom, bottom: trim.left },
+    { left: trim.right, top: trim.bottom, right: trim.left, bottom: trim.top },
+    { left: trim.bottom, top: trim.left, right: trim.top, bottom: trim.right },
+  ][rotation] ?? trim;
   const x = Math.floor(bitmap.width * margins.left / 100);
   const y = Math.floor(bitmap.height * margins.top / 100);
   const width = Math.max(1, Math.floor(bitmap.width * (100 - margins.left - margins.right) / 100));
   const height = Math.max(1, Math.floor(bitmap.height * (100 - margins.top - margins.bottom) / 100));
   const scale = Math.min(1, maxCropSide / Math.max(width, height));
-  canvas.width = Math.max(1, Math.round(width * scale));
-  canvas.height = Math.max(1, Math.round(height * scale));
+  const targetWidth = Math.max(1, Math.round(width * scale));
+  const targetHeight = Math.max(1, Math.round(height * scale));
+  canvas.width = rotation % 2 ? targetHeight : targetWidth;
+  canvas.height = rotation % 2 ? targetWidth : targetHeight;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Image preview is unavailable in this browser.");
   ctx.fillStyle = "white";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(bitmap, x, y, width, height, 0, 0, canvas.width, canvas.height);
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate(rotation * Math.PI / 2);
+  ctx.drawImage(bitmap, x, y, width, height, -targetWidth / 2, -targetHeight / 2, targetWidth, targetHeight);
 }
 
 function enhancedCrop(input: HTMLCanvasElement) {

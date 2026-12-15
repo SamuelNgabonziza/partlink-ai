@@ -120,9 +120,10 @@ test("desktop journey from identification to a shared enquiry, quotation and his
   await page.getByLabel("Customer charge for parts").fill("240000");
   await page.getByLabel("Customer labour charge").fill("40000");
   await page.getByRole("button", { name: "Calculate quotation" }).click();
-  await expect(page.getByText(/UGX\s+280,000/)).toBeVisible();
-  await expect(page.getByText(/UGX\s+45,000/)).toBeVisible();
-  await expect(page.getByText("16.1%", { exact: true })).toBeVisible();
+  const quotation = page.getByRole("region", { name: "Quotation summary" });
+  await expect(quotation.getByText(/UGX\s+280,000/)).toBeVisible();
+  await expect(quotation.getByText(/UGX\s+45,000/)).toBeVisible();
+  await expect(quotation.getByText("16.1%", { exact: true })).toBeVisible();
   await screenshot(page, "desktop-quotation");
   await checkAccessibility(page);
   await page.getByRole("button", { name: "Save repair job" }).click();
@@ -162,7 +163,8 @@ test("mobile reflow, keyboard access, invalid input and all compatibility states
   await page.getByLabel("Choose manually").selectOption("uncatalogued");
   await page.getByRole("button", { name: "Confirm selection" }).click();
   await page.getByRole("button", { name: "Check compatibility", exact: true }).click();
-  await expect(page.getByText("Device outside the demo catalogue", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Fit check" }).getByText("Device outside the demo catalogue", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Compatibility scope" }).getByText("Unlisted model", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /Identify your device/ }).click();
   await openDisclosure(page, "Choose a model from the list");
   await page.getByLabel("Choose manually").selectOption("demo-arcfield-a14");
@@ -214,5 +216,6 @@ test("local storage denial remains usable and data deletion clears saved prefere
   await openDisclosure(page, "Choose a model from the list");
   await page.getByLabel("Choose manually").selectOption("demo-northwind-n13");
   await page.getByRole("button", { name: "Confirm selection" }).click();
-  await expect(page.getByText("Northwind N13", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Compatibility scope" }).getByText("Northwind N13", { exact: true })).toBeVisible();
+  await expect(page.getByText("Northwind N13", { exact: true })).toHaveCount(1);
 });

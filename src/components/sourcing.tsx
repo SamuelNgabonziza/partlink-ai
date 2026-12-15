@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Copy, ExternalLink, MessageSquare, Plus, Radar, Scale } from "lucide-react";
+import { Copy, ExternalLink, MessageSquare, Pencil, Plus, Radar, Scale } from "lucide-react";
 import { buildEnquiry, catalogue, shareableEnquiry } from "../workflow/repair.ts";
 import type { RepairDraft } from "../workflow/repair.ts";
 import { formatMoney, landedCost, offerAvailability, offerConditions, offerEvidence, parseQuantity, unknownOfferDetails } from "../workflow/quotation.ts";
@@ -16,9 +16,13 @@ export function Sourcing({ draft, change, onNext, ranking }: {
   draft: RepairDraft; change: (patch: Partial<RepairDraft>) => void; onNext: () => void; ranking?: RankingPreferences | undefined;
 }) {
   const [offer, setOffer] = useState(blankOffer);
+  const [editing, setEditing] = useState("");
+  const [template, setTemplate] = useState<"quote" | "delivery">("quote");
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const enquiry = useRef<HTMLTextAreaElement>(null);
+  const reply = useRef<HTMLDetailsElement>(null);
+  const supplierName = useRef<HTMLInputElement>(null);
   const part = catalogue.parts.find(item => item.id === draft.partId);
   const comparableParts = catalogue.parts.filter(item => item.componentId === draft.componentId);
   const groups = rankSupplierOffers(draft, ranking);
@@ -47,14 +51,18 @@ export function Sourcing({ draft, change, onNext, ranking }: {
     setError("");
     setStatus("");
     try {
-      if (draft.offers.length >= 20) throw new Error("Remove an offer before adding more.");
+      if (!editing && draft.offers.length >= 20) throw new Error("Remove an offer before adding more.");
       if (!offer.supplier.trim()) throw new Error("Enter a supplier label.");
       if (offer.details.partId && offer.details.evidence === "none") throw new Error("Select how you checked the offered identifier, or leave the identifier unconfirmed.");
       landedCost(offer.unitCost, offer.transport, parseQuantity(draft.quantity), draft.currency);
-      const next: Offer = { ...offer, supplier: offer.supplier.trim(), id: crypto.randomUUID(), currency: draft.currency };
-      change({ offers: [...draft.offers, next] });
+      const next: Offer = { ...offer, supplier: offer.supplier.trim(), id: editing || crypto.randomUUID(), currency: draft.currency };
+      const offers = editing ? draft.offers.map(previous => previous.id === editing ? next : previous) : [...draft.offers, next];
+      change({ offers, ...(editing && editing === draft.selectedOfferId ? {
+        selectedOfferId: "", quote: { ...draft.quote, unitCost: "", transport: "0" },
+      } : {}) });
       setOffer(blankOffer);
-      setStatus("Supplier response added to the draft.");
+      setEditing("");
+      setStatus(editing ? "Supplier response updated. Review the offer before using it in a quotation." : "Supplier response added to the draft.");
     } catch (issue) { setError(errorMessage(issue)); }
   }
   return <>
@@ -64,11 +72,11 @@ export function Sourcing({ draft, change, onNext, ranking }: {
         onChange={event => change({ quantity: event.target.value, enquiry: "" })} /></label>
       <p className="hint">You can continue to the estimate without a supplier reply. Compare only the prices and details you enter here.</p>
     </div>
-    <div className="stack comparison-tools">
-      <details className="disclosure" open={draft.offers.length > 0 || undefined}><summary>Record a supplier reply</summary>
+    <div className="grid comparison-tools">
+      <details ref={reply} className="disclosure" open={draft.offers.length > 0 || undefined}><summary>Record a supplier reply</summary>
       <Panel title="Add an option" icon={MessageSquare} description={"Amounts in " + draft.currency + ". Demo offers stay marked as simulated."}>
         <form className="stack" onSubmit={event => { event.preventDefault(); appendOffer(); }}>
-          <label>Supplier label<input required value={offer.supplier} maxLength={80}
+          <label>Supplier label<input ref={supplierName} required value={offer.supplier} maxLength={80}
             onChange={event => setOffer({ ...offer, supplier: event.target.value })} /></label>
           <div className="fields two">
             <label>Price per part<input required inputMode="decimal" maxLength={18} value={offer.unitCost}
@@ -80,7 +88,7 @@ export function Sourcing({ draft, change, onNext, ranking }: {
             onChange={event => setOffer({ ...offer, simulated: event.target.checked,
               details: { ...offer.details, partId: "", evidence: "none" } })} />Simulated offer</label>
           <details className="disclosure"><summary>Part evidence, condition and availability</summary>
-          <label>Condition, terms or expiry<textarea rows={2} maxLength={250} value={offer.note}
+          <label>Condition, delivery estimate or terms<textarea rows={2} maxLength={250} value={offer.note}
             onChange={event => setOffer({ ...offer, note: event.target.value })} /></label>
           <div className="fields two">
             <label>Reported condition<select value={offer.details.condition}
@@ -104,16 +112,29 @@ export function Sourcing({ draft, change, onNext, ranking }: {
             </select></label>
           </div>}
           </details>
-          <button className="button secondary"><Plus size={16} aria-hidden />Add supplier response</button>
+          <div className="actions">
+            <button className="button secondary"><Plus size={16} aria-hidden />{editing ? "Save supplier response" : "Add supplier response"}</button>
+            {editing && <button type="button" className="button quiet" onClick={() => { setEditing(""); setOffer(blankOffer); setError(""); }}>Cancel edit</button>}
+          </div>
         </form>
       </Panel></details>
       <details className="disclosure"><summary>Write a message to a supplier</summary>
       <Panel title="Draft an enquiry" icon={Radar} description="Write a message you can copy or send yourself.">
         <form className="stack" onSubmit={event => {
           event.preventDefault(); setError(""); setStatus("");
-          try { change({ enquiry: buildEnquiry(draft) }); setStatus("Enquiry generated. Review it before sharing."); }
+          try {
+            const requirements = template === "delivery"
+              ? ["Please state delivery charges, the estimated delivery date and any return terms.", draft.requirements].filter(Boolean).join("\n")
+              : draft.requirements;
+            change({ enquiry: buildEnquiry({ ...draft, requirements }) });
+            setStatus("Enquiry generated. Review it before sharing.");
+          }
           catch (issue) { setError(errorMessage(issue)); }
         }}>
+          <label>Enquiry template<select value={template} onChange={event => setTemplate(event.target.value === "delivery" ? "delivery" : "quote")}>
+            <option value="quote">Price and availability</option>
+            <option value="delivery">Delivery and return terms</option>
+          </select></label>
             <label>Preferred area<input placeholder="e.g. Kampala" maxLength={100} value={draft.location}
               onChange={event => change({ location: event.target.value, enquiry: "" })} /></label>
           <label>Additional requirements<textarea maxLength={600} rows={2} value={draft.requirements}
@@ -128,7 +149,8 @@ export function Sourcing({ draft, change, onNext, ranking }: {
           <div className="actions">
             <button className="button secondary" onClick={() => void copyEnquiry()} disabled={!draft.enquiry.trim()}><Copy size={16} aria-hidden />Copy enquiry</button>
             <button className="button whatsapp" disabled={!draft.enquiry.trim()} onClick={() => {
-              window.open("https://wa.me/?text=" + encodeURIComponent(shareableEnquiry(draft.enquiry)), "_blank", "noopener,noreferrer");
+              try { window.open("https://wa.me/?text=" + encodeURIComponent(shareableEnquiry(draft.enquiry)), "_blank", "noopener,noreferrer"); }
+              catch (issue) { setError(errorMessage(issue)); }
             }}><ExternalLink size={16} aria-hidden />Open WhatsApp</button>
           </div>
           <p className="hint">The training label stays on shared text. You choose the recipient and send it in WhatsApp.</p>
@@ -154,8 +176,17 @@ export function Sourcing({ draft, change, onNext, ranking }: {
             change({ selectedOfferId: item.id, quote: { ...draft.quote, unitCost: item.unitCost, transport: item.transport } });
             onNext();
           }}>Quote this offer</button>
+          <button type="button" className="button quiet" aria-label={"Edit reply from " + item.supplier} onClick={() => {
+            setEditing(item.id);
+            setOffer({ supplier: item.supplier, unitCost: item.unitCost, transport: item.transport, note: item.note,
+              simulated: item.simulated, details: item.details ?? unknownOfferDetails });
+            setError(""); setStatus("");
+            if (reply.current) reply.current.open = true;
+            supplierName.current?.focus();
+          }}><Pencil size={15} aria-hidden />Edit reply</button>
           <button className="button quiet" aria-label={"Remove " + item.supplier} onClick={() => {
             const selected = item.id === draft.selectedOfferId;
+            if (editing === item.id) { setEditing(""); setOffer(blankOffer); }
             change({ offers: draft.offers.filter(value => value.id !== item.id),
               ...(selected ? { selectedOfferId: "", quote: { ...draft.quote, unitCost: "", transport: "0" } } : {}) });
           }}>Remove</button></div></td>

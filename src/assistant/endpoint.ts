@@ -44,7 +44,7 @@ export async function readBoundedJson(message: Request | Response, signal: Abort
   } finally { void reader.cancel().catch(() => undefined); }
 }
 
-// Bound record sizes before handing input to Genkit's Zod validators.
+// Bound incoming collection sizes before validating the request schema.
 function boundedFields(value: unknown) {
   const record = (input: unknown): Record<string, unknown> | undefined =>
     typeof input === "object" && input !== null && !Array.isArray(input) ? input as Record<string, unknown> : undefined;

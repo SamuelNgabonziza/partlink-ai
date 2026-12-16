@@ -2,7 +2,6 @@
 const config = {
   poweredByHeader: false,
   devIndicators: false,
-  serverExternalPackages: ["genkit"],
   logging: { serverFunctions: false, incomingRequests: { ignore: [/^\/auth\/(?:callback|confirm)(?:[/?]|$)/] } },
   async headers() {
     return [{

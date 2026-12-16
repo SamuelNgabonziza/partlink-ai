@@ -1,4 +1,4 @@
-# Phase 9D repair assistant
+# Repair assistant
 
 Open `/assistant` from the repair dashboard or the signed-in profile menu. Enter a device label, a part number, or a symptom. Confirm a candidate and answer any configuration question using the device label or service documentation. The assistant displays evidence and keeps the latest selections in the open tab. It sends the current question and selected repair details on each request.
 
@@ -19,17 +19,25 @@ The guide runs at most three typed read tools per request. PartGraph decides fit
 
 The API checks the configured `PARTLINK_AUTH_ORIGIN`, verifies private account scope through Supabase, and returns private, no-store responses. Its maximum body is 12,288 bytes, with tight field limits and a 6.5-second request deadline. It applies in-memory minute quotas by account and network. These quotas apply to each server instance. Private catalogue discovery checks up to 200 reviewed records per query. The account's full catalogue remains available in CatalogAI.
 
-## Developer UI
+## Development and production boundaries
 
-Use Node 24 and the project's normal `npm ci` workflow. Run `npm run genkit:dev` and open the [local Genkit Developer UI](http://127.0.0.1:4000/). Choose `partlink-guide` and run:
+The production route invokes eight read-only tasks and the guide directly through the TypeScript assistant engine. It uses the same Zod schemas for the task inputs, task results and assistant response. The engine receives an explicit, request-scoped account capability from the Next.js endpoint. Routing, tool selection, roles, limits, provider selection and evidence rules are unchanged. The application does not start a Genkit runtime or produce Genkit action spans.
+
+The optional Genkit Developer UI lives in its own dependency package under `tools/genkit-dev`. With Node 24, run:
+
+```sh
+npm ci
+npm --prefix tools/genkit-dev ci
+npm run genkit:dev
+```
+
+Open the [local Developer UI](http://127.0.0.1:4000/) and choose `partlink-guide`, or invoke any of the eight individual domain flows. For example:
 
 ```json
 { "message": "Arcfield A14 touchpad" }
 ```
 
-The loopback development runtime has eight domain flows and the guide. Its inputs should be synthetic because the local Developer UI stores development traces under ignored `.genkit/`. It uses no Supabase account session or provider. The Next.js process disables Genkit reflection and uses a no-op tracer for assistant flows, including under a host-provided OpenTelemetry collector. [Genkit Developer UI](https://genkit.dev/docs/js/devtools/)
-
-Genkit `1.44.0` runs the existing flows. Zod `4.6.7` validates PartLink inputs and outputs. Genkit receives Draft 7 JSON Schemas generated from the same contracts. The Next.js route invokes the flow directly and owns the HTTP and error boundary. The OpenTelemetry API is `1.9.1`, and Genkit CLI `1.46.0` is development-only. [Genkit flows](https://genkit.dev/docs/js/flows/)
+These registrations call the same validated tasks through loopback-only development tooling. Use synthetic fixtures because the Developer UI stores local traces under the optional package's ignored `.genkit/` directory. It has no Supabase session or model provider. This optional lockfile still contains inherited Genkit advisories. Installing it is unnecessary for the Next.js application, tests or production build. [Genkit Developer UI](https://genkit.dev/docs/js/devtools/)
 
 ## Pretrained provider readiness
 
@@ -39,7 +47,7 @@ Model-assisted guidance runs only for a verified signed-in account with multiple
 
 The transport uses one non-streaming request, a 64-token generation limit, an 8 KB response cap, a 1.2-second deadline, and a 12-attempt-per-minute limit per instance. Failed, throttled, timed-out, and invalid replies leave deterministic guidance available. The API key is sent as a header. The transport refuses redirects and bypasses caching. Account eligibility and live inference remain unverified.
 
-## Verification
+## Historical Phase 9D verification
 
 The original synthetic fixtures passed eight of eight task selections and eight of eight structured outputs. Tests exercised a conditional result, evidence-preserving fit, exclusion of a documented mismatch, an accepted offer calculation of UGX 175,000, a rejected unauthorized request, and local fallback when a controlled adapter failed or timed out. The model interface received no private content even when an imported record contained instructions. An injected host OpenTelemetry tracer received zero calls. No real model inference or supplier data was used.
 

@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     const accountWait = accountId && limited("account:" + accountId, 30);
     if (accountWait) return reply({ error: "Too many account requests. Wait a moment before trying again." }, 429, accountWait);
     const data = account ? incoming.data : { ...incoming.data, privatePartId: undefined, requestId: undefined };
-    const result = await within(engine.withSession({ signal: deadline, ...(account ? { account } : {}) }, () => engine.guide(data)), deadline);
+    const result = await within(engine.guide(data, { signal: deadline, ...(account ? { account } : {}) }), deadline);
     const validated = assistantOutput.safeParse(result);
     if (!validated.success) return reply({ error: "The assistant could not verify its response. Use the repair workspace." }, 502);
     return reply({ result: validated.data });

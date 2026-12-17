@@ -38,6 +38,9 @@ export default async function AccountPage({ searchParams }: {
         {selected !== "supplier" && <Link className="account-workspace-link" href="/account/workspace#repair/identify" prefetch={false}>Identify a device</Link>}
       </p>}
       {selected === "supplier" && !record.supplierProfile && <p className="auth-message">Supplier sourcing access has not been provisioned for this account.</p>}
+      <p><Link href="/account/supplier" prefetch={false}>
+        {selected === "supplier" || record.supplierProfile ? "Manage supplier business profile" : "Register a supplier business"}
+      </Link></p>
       <section id="profile" aria-labelledby="profile-heading">
         <h2 id="profile-heading">Profile</h2>
         <AuthForm action={saveProfile}

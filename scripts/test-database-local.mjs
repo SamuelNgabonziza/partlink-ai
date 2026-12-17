@@ -75,6 +75,11 @@ try {
       if (!sourcingResults.flat().some(row => row.result?.startsWith("ok 1 - Phase 9C"))) {
         throw new Error("Reverse sourcing SQL verification did not complete");
       }
+      const supplierTests = await readFile(new URL("supabase/tests/phase12a.test.sql", root), "utf8");
+      const supplierResults = await database.unsafe(supplierTests).simple();
+      if (!supplierResults.flat().some(row => row.result?.startsWith("ok 1 - Phase 12A"))) {
+        throw new Error("Supplier business profile SQL verification did not complete");
+      }
       const secondSession = postgres({ ...localServer, database: name });
       try {
         await testConcurrentWorkspaceEdits(database, secondSession);

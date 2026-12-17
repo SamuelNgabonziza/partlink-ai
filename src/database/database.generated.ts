@@ -607,6 +607,62 @@ export type Database = {
           },
         ]
       }
+      supplier_business_profiles: {
+        Row: {
+          business_email: string | null
+          business_name: string
+          business_phone: string | null
+          country_code: string
+          created_at: string
+          device_categories: string[]
+          locality: string
+          part_categories: string[]
+          service_areas: string[]
+          updated_at: string
+          user_id: string
+          verification_status: string
+          verified_at: string | null
+        }
+        Insert: {
+          business_email?: string | null
+          business_name: string
+          business_phone?: string | null
+          country_code: string
+          created_at?: string
+          device_categories: string[]
+          locality: string
+          part_categories: string[]
+          service_areas: string[]
+          updated_at?: string
+          user_id?: string
+          verification_status?: string
+          verified_at?: string | null
+        }
+        Update: {
+          business_email?: string | null
+          business_name?: string
+          business_phone?: string | null
+          country_code?: string
+          created_at?: string
+          device_categories?: string[]
+          locality?: string
+          part_categories?: string[]
+          service_areas?: string[]
+          updated_at?: string
+          user_id?: string
+          verification_status?: string
+          verified_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supplier_business_profiles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       supplier_profiles: {
         Row: {
           created_at: string

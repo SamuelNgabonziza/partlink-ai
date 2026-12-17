@@ -69,6 +69,7 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
     {supplier && <details className="disclosure"><summary>Your supplier invitation code</summary>
       <p>Share this code directly with a technician you agree to receive requests from.</p><code translate="no">{user.id}</code>
       <p><Link href="/account/catalogue" prefetch={false}>Manage your private catalogue</Link></p>
+      <p><Link href="/account/supplier" prefetch={false}>Manage supplier business profile</Link></p>
     </details>}
     {draftSeed && <NewRequest actor={user.id} seed={seed} />}
     {!selected && !draftSeed && <Panel icon={ClipboardList} title={supplier && !technician ? "Your inbox" : "Your requests"}>

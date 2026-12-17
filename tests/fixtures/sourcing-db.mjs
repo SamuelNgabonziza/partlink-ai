@@ -35,7 +35,9 @@ export async function startSourcingDatabase(users, roles, suppliers) {
     }
   } catch (error) { await close(); throw error; }
 
-  const paths = ["catalogue_imports", "sourcing_requests", "sourcing_participants", "supplier_offers", "rpc/manage_sourcing"];
+  const businessFields = ["business_name", "business_email", "business_phone", "country_code", "locality",
+    "service_areas", "device_categories", "part_categories"];
+  const paths = ["supplier_business_profiles", "catalogue_imports", "sourcing_requests", "sourcing_participants", "supplier_offers", "rpc/manage_sourcing"];
   return { close, accepts: path => paths.includes(path), async serve(path, user, method, body, query) {
     if (!user) return { status: 401, body: { code: "42501", message: "An account is required" } };
     try {
@@ -53,9 +55,26 @@ export async function startSourcingDatabase(users, roles, suppliers) {
               ${row.availability},${row.source_reference},${row.source_label},${row.rights},${tx.json(row.original_row)})`;
           return { status: 201, body: {} };
         }
+        if (path === "supplier_business_profiles" && method === "POST") {
+          if (!body || Array.isArray(body) || Object.keys(body).length !== businessFields.length ||
+              businessFields.some(field => !Object.hasOwn(body, field)) || query.get("on_conflict") !== "user_id") {
+            return { status: 400, body: { code: "invalid_body", message: "Invalid supplier profile fixture request" } };
+          }
+          await tx`insert into public.supplier_business_profiles
+            (business_name, business_email, business_phone, country_code, locality, service_areas, device_categories, part_categories)
+            values (${body.business_name}, ${body.business_email}, ${body.business_phone}, ${body.country_code}, ${body.locality},
+              ${body.service_areas}::text[], ${body.device_categories}::text[], ${body.part_categories}::text[])
+            on conflict (user_id) do update set business_name = excluded.business_name,
+              business_email = excluded.business_email, business_phone = excluded.business_phone,
+              country_code = excluded.country_code, locality = excluded.locality, service_areas = excluded.service_areas,
+              device_categories = excluded.device_categories, part_categories = excluded.part_categories`;
+          return { status: 201, body: {} };
+        }
         if (method !== "GET" || path.startsWith("rpc/")) return { status: 405, body: { code: "42501", message: "Method unavailable" } };
         const exact = (field) => query.get(field)?.startsWith("eq.") ? query.get(field).slice(3) : null;
         let rows;
+        if (path === "supplier_business_profiles") rows = await tx`select * from public.supplier_business_profiles
+          where (${exact("user_id")}::uuid is null or user_id = ${exact("user_id")}::uuid)`;
         if (path === "sourcing_requests") {
           const ids = query.get("id")?.match(/^in\.\(([a-f0-9,-]+)\)$/i)?.[1]?.split(",") ?? null;
           rows = await tx`select * from public.sourcing_requests where collaboration

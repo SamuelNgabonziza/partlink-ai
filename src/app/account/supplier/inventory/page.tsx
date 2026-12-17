@@ -1,0 +1,113 @@
+import Link from "next/link";
+import { Package, Boxes } from "lucide-react";
+import { AuthShell } from "../../../../components/auth-shell";
+import { VerifiedSessionNotice } from "../../../../components/auth-form";
+import { Feedback, Panel } from "../../../../components/ui";
+import { InventoryPartForm } from "../../../../components/inventory-part-form";
+import { InventoryEditor } from "../../../../components/inventory-editor";
+import { accountProfile, requireAccount } from "../../../../auth/server";
+import { workspaceIdentity } from "../../../../auth/workspace-identity";
+import type { InventoryPage } from "../../../../database/supplier-inventory";
+import { uuid } from "../../../../sync/contracts";
+import { availabilityLabels, readInventorySearch, stockFilters } from "../../../../supplier/inventory";
+import { formatMoney, isCurrency } from "../../../../workflow/quotation";
+import "./inventory.css";
+
+export const metadata = { title: "Supplier inventory | PartLink AI", robots: { index: false, follow: false } };
+type Search = { q?: string; stock?: string; page?: string; edit?: string; saved?: string; add?: string; added?: string };
+const when = (value: string) => new Intl.DateTimeFormat("en-UG", {
+  dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Kampala",
+}).format(new Date(value));
+const base = "/account/supplier/inventory";
+
+export default async function Inventory({ searchParams }: { searchParams: Promise<Search> }) {
+  const { auth, user } = await requireAccount();
+  const [params, account, business] = await Promise.all([
+    searchParams, accountProfile(auth.client, user),
+    auth.client.from("supplier_business_profiles").select("verification_status").eq("user_id", user.id).maybeSingle(),
+  ]);
+  const { q, filter, page } = readInventorySearch(params);
+  const show = Boolean(account?.profile && business.data && !business.error);
+  const [list, selected] = show ? await Promise.all([
+    auth.client.rpc("list_supplier_inventory", { p_search: q, p_filter: filter, p_page: page }),
+    uuid(params.edit) ? auth.client.from("supplier_inventory_rows").select("*").eq("owner_id", user.id).eq("id", params.edit).maybeSingle() : null,
+  ]) : [null, null];
+  const data = list?.error ? null : list?.data as unknown as InventoryPage | undefined;
+  const record = selected?.data;
+  const eligible = business.data?.verification_status === "verified" &&
+    Boolean(account?.supplierProfile && account.roles.includes("supplier"));
+  function link(next: number, edit?: string) {
+    const search = new URLSearchParams({ q, stock: filter, page: String(next) });
+    if (edit) search.set("edit", edit);
+    return base + "?" + search;
+  }
+
+  return <AuthShell title="Supplier inventory" description="Manage stock and offers for parts reviewed in your private catalogue."
+    identity={workspaceIdentity(user, account?.profile?.display_name)} showWorkspaceLink={false}>
+    <VerifiedSessionNotice owner={user.id} />
+    <div className="stack inventory">
+      <div className="actions">
+        <Link href="/account/supplier" prefetch={false}>Supplier business profile</Link>
+        {show && <><Link href={base + "?add=1"} prefetch={false}>Add one part</Link>
+          <Link href="/account/catalogue" prefetch={false}>Import CSV with CatalogAI</Link>
+          <Link href="/supplier-offers" prefetch={false}>View public offers</Link></>}
+      </div>
+      {business.error || !account ? <Feedback error>Inventory access could not be loaded. Refresh to try again.</Feedback>
+        : !show ? <p>Save your <Link href="/account/supplier" prefetch={false}>supplier business profile</Link> to manage stock.</p>
+        : !data ? <Feedback error>Inventory records could not be loaded. Refresh to try again.</Feedback> : <>
+          {params.added === "1" && <Feedback>Reviewed part added. Open it to record stock and a selling price.</Feedback>}
+          {params.add === "1" && <Panel title="Add a part" icon={Package}
+            description="The part will be saved to your private catalogue. You can then enter its stock and selling price.">
+            <p><Link href={link(page)} prefetch={false}>Close add part form</Link></p>
+            <InventoryPartForm owner={user.id} />
+          </Panel>}
+          {params.saved === "1" && record && <Feedback>Inventory saved.</Feedback>}
+          {params.edit && !record && <Feedback error>This catalogue record is unavailable.</Feedback>}
+          {record && <Panel title="Edit inventory" icon={Package} description={"Editing " + record.part_number}>
+            <p><Link href={link(page)} prefetch={false}>Close inventory editor</Link></p>
+            <InventoryEditor key={record.id + ":" + record.revision} item={record} owner={user.id}
+              mayPublish={eligible && record.rights === "original"} />
+          </Panel>}
+          <dl className="inventory-totals">
+            <div><dt>Total catalogue records</dt><dd>{data.summary.total}</dd></div>
+            <div><dt>Available</dt><dd>{data.summary.available}</dd></div>
+            <div><dt>Unavailable or untracked</dt><dd>{data.summary.unavailable}</dd></div>
+            <div><dt>Low stock</dt><dd>{data.summary.low}</dd></div>
+          </dl>
+          {data.recent.length > 0 && <Panel title="Recently updated" icon={Boxes}>
+            <ul className="item-list">{data.recent.map(row => <li key={row.id}>
+              <Link href={link(page, row.id)} prefetch={false}>Edit {row.part_number}</Link>
+              <time dateTime={row.updated_at}>{when(row.updated_at)}</time>
+            </li>)}</ul>
+          </Panel>}
+          <Panel title="Catalogue stock" icon={Package} description="Low stock means 1 to 5 units on a part marked in stock.">
+            <form method="get" action={base} className="inventory-search">
+              <label>Search stock<input name="q" type="search" maxLength={120} defaultValue={q}
+                placeholder="Manufacturer, model or part number" /></label>
+              <label>Filter stock<select name="stock" defaultValue={filter}>
+                {Object.entries(stockFilters).map(([code, title]) => <option key={code} value={code}>{title}</option>)}
+              </select></label>
+              <button className="button secondary" type="submit">Apply filters</button>
+            </form>
+            <p role="status">{data.totalFound} matching records</p>
+            {data.rows.length ? <ul className="item-list inventory-rows">{data.rows.map(row => <li key={row.id}>
+              <div><strong>{row.part_number}</strong> · {row.manufacturer} {row.model}<br />
+                {row.quantity === null ? "Stock not recorded" : row.quantity + " units"}
+                {row.availability && Object.hasOwn(availabilityLabels, row.availability) ? " · " + availabilityLabels[row.availability as keyof typeof availabilityLabels] : ""}
+                {row.price_minor !== null && isCurrency(row.currency) ? " · " + formatMoney(row.price_minor, row.currency) : ""}
+                {" · "}{row.published ? "Published" : "Private"}
+                {row.availability === "in-stock" && row.quantity !== null && row.quantity <= 5 && <strong> · Low stock</strong>}<br />
+                <time dateTime={row.updated_at}>{when(row.updated_at)}</time>
+              </div>
+              <Link href={link(page, row.id)} prefetch={false} aria-label={"Edit inventory for " + row.part_number}>Edit inventory</Link>
+            </li>)}</ul> : <p>{data.summary.total ? "No parts match these filters." : "Add a part in CatalogAI and confirm the reviewed record to start tracking stock."}</p>}
+            {(page > 1 || data.totalFound > page * 20) && <nav className="actions" aria-label="Inventory pages">
+              {page > 1 && <Link href={link(page - 1)} prefetch={false}>Previous page</Link>}
+              <span>Page {page}</span>
+              {page < 10000 && data.totalFound > page * 20 && <Link href={link(page + 1)} prefetch={false}>Next page</Link>}
+            </nav>}
+          </Panel>
+        </>}
+    </div>
+  </AuthShell>;
+}

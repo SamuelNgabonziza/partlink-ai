@@ -3,6 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { parsePublishedCatalogue } from "../src/database/catalogue.ts";
 import { createCompatibilityEngine } from "../src/compatibility/engine.ts";
+import { testConcurrentInventoryEdits } from "./test-inventory-concurrency.mjs";
 import { testConcurrentWorkspaceEdits } from "./test-workspace-concurrency.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -80,9 +81,16 @@ try {
       if (!supplierResults.flat().some(row => row.result?.startsWith("ok 1 - Phase 12A"))) {
         throw new Error("Supplier business profile SQL verification did not complete");
       }
+      const inventoryTests = await readFile(new URL("supabase/tests/phase12b.test.sql", root), "utf8");
+      const inventoryResults = await database.unsafe(inventoryTests).simple();
+      if (!inventoryResults.flat().some(row => row.result?.startsWith("ok 1 - Phase 12B"))) {
+        throw new Error("Inventory SQL verification did not complete");
+      }
       const secondSession = postgres({ ...localServer, database: name });
       try {
         await testConcurrentWorkspaceEdits(database, secondSession);
+        await testConcurrentInventoryEdits(database, secondSession);
+        console.log("Concurrent inventory writes: one save, one stale-revision error");
         console.log("Two sessions at revision 1: observed lock, one save, one conflict, final revision 2");
       } finally {
         await secondSession.end();

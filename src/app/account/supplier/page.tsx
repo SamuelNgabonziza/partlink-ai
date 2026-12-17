@@ -51,6 +51,7 @@ export default async function SupplierPage({ searchParams }: { searchParams: Pro
       </Panel>
       {account?.profile && <Panel title="Your supplier tools" icon={Package}>
         <p>Import inventory privately using CatalogAI and its local CatalogSync preview. Review each record before saving it.</p>
+        <p><Link href="/account/supplier/inventory" prefetch={false}>Manage supplier inventory</Link></p>
         <p><Link href="/account/catalogue" prefetch={false}>Manage your private catalogue</Link></p>
         {sourcingEnabled && <p><Link href="/account/sourcing" prefetch={false}><Radar size={16} aria-hidden /> Open your sourcing inbox</Link></p>}
       </Panel>}

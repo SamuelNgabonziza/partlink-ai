@@ -767,9 +767,44 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      supplier_inventory_rows: {
+        Row: {
+          id: string
+          owner_id: string
+          manufacturer: string
+          model: string
+          part_number: string
+          category: string
+          attributes: Json
+          rights: string
+          quantity: number | null
+          condition: string | null
+          availability: string | null
+          currency: string | null
+          price_minor: number | null
+          revision: number
+          updated_at: string
+          published: boolean
+        }
+        Relationships: []
+      }
     }
     Functions: {
+      list_supplier_inventory: {
+        Args: { p_search: string; p_filter: string; p_page: number }
+        Returns: Json
+      }
+      list_public_supplier_offers: {
+        Args: { p_after?: string }
+        Returns: { listing_id: string; manufacturer: string; model: string; part_number: string; category: string;
+          condition: string; availability: string; currency: string; price_minor: number }[]
+      }
+      save_supplier_inventory: {
+        Args: { p_id: string; p_revision: number; p_part: Json; p_quantity: number; p_condition: string;
+          p_availability: string; p_currency: string; p_price_minor: number; p_reviewed: boolean;
+          p_publish: boolean; p_publish_authorized: boolean }
+        Returns: number
+      }
       manage_sourcing: {
         Args: { command: Json }
         Returns: string

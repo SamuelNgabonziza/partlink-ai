@@ -37,13 +37,30 @@ export async function startSourcingDatabase(users, roles, suppliers) {
 
   const businessFields = ["business_name", "business_email", "business_phone", "country_code", "locality",
     "service_areas", "device_categories", "part_categories"];
-  const paths = ["supplier_business_profiles", "catalogue_imports", "sourcing_requests", "sourcing_participants", "supplier_offers", "rpc/manage_sourcing"];
+  const paths = ["supplier_inventory_rows", "rpc/list_supplier_inventory", "rpc/save_supplier_inventory", "rpc/list_public_supplier_offers", "supplier_business_profiles", "catalogue_imports", "sourcing_requests", "sourcing_participants", "supplier_offers", "rpc/manage_sourcing"];
   return { close, accepts: path => paths.includes(path), async serve(path, user, method, body, query) {
+    if (path === "rpc/list_public_supplier_offers" && method === "POST") {
+      const rows = await db.begin(async tx => {
+        await tx`set local role anon`;
+        return tx`select * from public.list_public_supplier_offers(${body.p_after ?? null}::uuid)`;
+      });
+      return { status: 200, body: rows.map(row => ({ ...row, price_minor: Number(row.price_minor) })) };
+    }
     if (!user) return { status: 401, body: { code: "42501", message: "An account is required" } };
     try {
       return await db.begin(async tx => {
         await tx`set local role authenticated`;
         await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: user.id, is_anonymous: false })}, true)`;
+        if (path === "rpc/list_supplier_inventory" && method === "POST") {
+          const [row] = await tx`select public.list_supplier_inventory(${body.p_search}, ${body.p_filter}, ${body.p_page}::integer) as result`;
+          return { status: 200, body: row.result };
+        }
+        if (path === "rpc/save_supplier_inventory" && method === "POST") {
+          const [row] = await tx`select public.save_supplier_inventory(${body.p_id}::uuid, ${body.p_revision}::integer,
+            ${tx.json(body.p_part)}, ${body.p_quantity}::integer, ${body.p_condition}, ${body.p_availability},
+            ${body.p_currency}, ${body.p_price_minor}::bigint, ${body.p_reviewed}, ${body.p_publish}, ${body.p_publish_authorized}) as result`;
+          return { status: 200, body: row.result };
+        }
         if (path === "rpc/manage_sourcing" && method === "POST") {
           const [row] = await tx`select public.manage_sourcing(${tx.json(body.command)}) as result`;
           return { status: 200, body: row.result };
@@ -73,6 +90,8 @@ export async function startSourcingDatabase(users, roles, suppliers) {
         if (method !== "GET" || path.startsWith("rpc/")) return { status: 405, body: { code: "42501", message: "Method unavailable" } };
         const exact = (field) => query.get(field)?.startsWith("eq.") ? query.get(field).slice(3) : null;
         let rows;
+        if (path === "supplier_inventory_rows") rows = await tx`select * from public.supplier_inventory_rows
+          where id = ${exact("id")}::uuid and owner_id = ${exact("owner_id")}::uuid`;
         if (path === "supplier_business_profiles") rows = await tx`select * from public.supplier_business_profiles
           where (${exact("user_id")}::uuid is null or user_id = ${exact("user_id")}::uuid)`;
         if (path === "sourcing_requests") {
@@ -97,6 +116,7 @@ export async function startSourcingDatabase(users, roles, suppliers) {
         const selection = (query.get("select") || "*").split(",");
         return { status: 200, body: rows.map(row => {
           if (path === "sourcing_requests" && row.budget_minor !== null) row.budget_minor = Number(row.budget_minor);
+          if (path === "supplier_inventory_rows" && row.price_minor !== null) row.price_minor = Number(row.price_minor);
           if (path === "supplier_offers") {
             row.updated_at = row.wire_version;
             delete row.wire_version;

@@ -447,6 +447,17 @@ export type Database = {
           fulfillment_area: string | null
           id: string
           manufacturer: string | null
+          market_category: string | null
+          market_condition: string | null
+          market_deadline: string | null
+          market_fulfillment: string | null
+          market_listing: string | null
+          market_publication_at: string | null
+          market_required_by: string | null
+          market_seller: string | null
+          market_state: string | null
+          market_supplier_name: string | null
+          market_version: number | null
           opened_at: string | null
           owner_id: string
           part_number: string | null
@@ -613,8 +624,16 @@ export type Database = {
         Update: never
         Relationships: []
       }
+      sourcing_quote_events: {
+        Row: { request_id: string; version: number; operation_id: string; actor_side: string; action: string;
+          occurred_at: string; note: string | null; terms: Json | null; proposal: Json | null }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       supplier_business_profiles: {
         Row: {
+          accepts_marketplace_quotes: boolean
           business_email: string | null
           business_name: string
           business_phone: string | null
@@ -658,6 +677,7 @@ export type Database = {
           user_id?: string
           verification_status?: string
           verified_at?: string | null
+          accepts_marketplace_quotes?: boolean
         }
         Relationships: [
           {
@@ -800,6 +820,9 @@ export type Database = {
         Args: { p_search: string; p_filter: string; p_page: number }
         Returns: Json
       }
+      marketplace_quote_enabled: { Args: { p_listing: string }; Returns: boolean }
+      manage_marketplace_quote: { Args: { command: Json }; Returns: string }
+      read_marketplace_quotes: { Args: { p_request?: string }; Returns: Json }
       find_marketplace_offers: { Args: { p_filters: Json }; Returns: Json }
       get_marketplace_offer: { Args: { p_listing: string }; Returns: Json }
       get_marketplace_supplier: { Args: { p_supplier: string }; Returns: Json }

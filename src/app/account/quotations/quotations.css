@@ -1,0 +1,6 @@
+.commercial-quotes, .commercial-quotes .panel { min-width: 0; overflow-wrap: anywhere; }
+.commercial-quotes .item-list li { flex-wrap: wrap; }
+.commercial-quotes .fields label { min-width: 0; }
+.commercial-quotes :is(input:not([type=checkbox]), select, textarea) { width: 100%; min-width: 0; }
+.commercial-quotes .commercial-history > li { padding-block: 0.75rem; border-top: 1px solid var(--line); }
+.commercial-quotes .commercial-history { margin: 0; padding: 0; list-style: none; }

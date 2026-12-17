@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { useState } from "react";
+import { QuotationPrintDocument } from "./quotation-print-document";
 import { Calculator, ClipboardList, Printer, Scale } from "lucide-react";
 import { calculateQuote, formatMoney, parseMoney, parseQuantity } from "../workflow/quotation.ts";
 import type { QuoteInput } from "../workflow/quotation.ts";
@@ -26,16 +26,8 @@ export type QuotationIdentity = {
   status?: "synthetic" | "provisional" | undefined;
 };
 
-const subscribeToDocument = () => () => {};
-const documentReady = () => true;
-const documentUnavailable = () => false;
-
 function PrintedQuotation({ identity, quantity, total }: { identity: QuotationIdentity; quantity: string; total: string }) {
-  const ready = useSyncExternalStore(subscribeToDocument, documentReady, documentUnavailable);
-  if (!ready) return null;
-  // Only these customer-facing fields enter the print document.
-  return createPortal(<article className="printable-quote" aria-labelledby="printed-quotation-title">
-    <h1 id="printed-quotation-title">PartLink AI repair quotation</h1>
+  return <QuotationPrintDocument title="PartLink AI repair quotation">
     <dl>
       <div><dt>Device</dt><dd translate="no">{identity.device}</dd></div>
       <div><dt>Part identifier</dt><dd translate="no">{identity.partNumber ?? "Unconfirmed"}</dd></div>
@@ -44,7 +36,7 @@ function PrintedQuotation({ identity, quantity, total }: { identity: QuotationId
     </dl>
     {identity.status === "synthetic" && <p>Synthetic quotation for training only.</p>}
     {identity.status === "provisional" && <p>Provisional estimate. Confirm compatibility before ordering.</p>}
-  </article>, document.body);
+  </QuotationPrintDocument>;
 }
 
 export function QuotePanel({ draft, change, onSave, canSave, result, onCalculate, saveLabel, saveStatus, account, onSettings, onHistory,

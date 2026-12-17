@@ -41,6 +41,7 @@ export default async function AccountPage({ searchParams }: {
       <p><Link href="/account/supplier" prefetch={false}>
         {selected === "supplier" || record.supplierProfile ? "Manage supplier business profile" : "Register a supplier business"}
       </Link></p>
+      <p><Link href="/account/quotations" prefetch={false}>Marketplace quotations</Link></p>
       <section id="profile" aria-labelledby="profile-heading">
         <h2 id="profile-heading">Profile</h2>
         <AuthForm action={saveProfile}

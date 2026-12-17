@@ -142,7 +142,8 @@ export function currencyAmount(minor: number, currency: Currency) {
   return (minor / 10 ** currencies[currency]).toFixed(currencies[currency]);
 }
 
-export function quoteFromReply(request: ComponentRequest, offer: SupplierReply) {
+export function quoteFromReply(request: Pick<ComponentRequest, "quote_currency" | "quantity">,
+  offer: Pick<SupplierReply, "currency" | "unit_price_minor" | "transport_minor">) {
   if (!isCurrency(request.quote_currency) || request.quote_currency !== offer.currency) throw new Error("Offer currency does not match the request.");
   const draft = newRepair(request.quote_currency);
   draft.quantity = String(request.quantity);

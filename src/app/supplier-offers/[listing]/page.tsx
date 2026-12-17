@@ -8,6 +8,8 @@ import { evidenceForImport } from "../../../catalogue/import-evidence";
 import { MarketplaceCompatibility } from "../../../components/marketplace-compatibility";
 import { readReviewedContext } from "../../../database/reverse-sourcing";
 import { currentWorkspaceIdentity } from "../../../auth/server";
+import { marketplaceQuoteEnabled } from "../../../database/commercial-quotations";
+import { quotationPath } from "../../../workflow/commercial-quotation";
 import { getMarketplaceOffer } from "../../../database/marketplace";
 import { availabilityLabels, conditions } from "../../../supplier/inventory";
 import { marketplacePath, marketplaceSpecLabels } from "../../../supplier/marketplace";
@@ -22,7 +24,8 @@ export default async function MarketplaceProduct({ params }: { params: Promise<{
   if (!offer) return <AuthShell wide title="Supplier offer" description="Published part and availability details."><Feedback error>Offer details could not be loaded. Refresh to try again.</Feedback></AuthShell>;
   const facts = Object.entries(offer.specifications);
   const config = authConfig();
-  const [identity, reviewed] = await Promise.all([currentWorkspaceIdentity(), config
+  const [identity, acceptsQuote, reviewed] = await Promise.all([currentWorkspaceIdentity(),
+    marketplaceQuoteEnabled(listing).catch(() => false), config
     ? readReviewedContext(config.url, { training: false }, AbortSignal.timeout(3000)).catch(() => undefined)
     : undefined]);
   const evidence = reviewed && evidenceForImport({ manufacturer: offer.manufacturer, model: offer.model,
@@ -44,6 +47,8 @@ export default async function MarketplaceProduct({ params }: { params: Promise<{
             prefetch={false}>{offer.supplier_name}</Link></dd></div>
           <div><dt>Public business location</dt><dd>{offer.locality}, {offer.country_code}</dd></div>
         </dl>
+        {acceptsQuote && <Link className="button primary" href={quotationPath + "?listing=" + listing} prefetch={false}>Request a supplier quotation</Link>}
+        {identity && <p><Link href={quotationPath} prefetch={false}>Your marketplace quotations</Link></p>}
         <p className="hint">Confirm price and stock with the supplier before ordering. Viewing an offer or drafting a request does not reserve stock.</p>
       </Panel>
       <Panel title="Compatibility evidence" icon={ShieldCheck}>

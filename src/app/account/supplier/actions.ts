@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { formText, type FormState } from "../../../auth/input";
-import { requireAccount } from "../../../auth/server";
+import { accountProfile, requireAccount } from "../../../auth/server";
 import { parseBusinessProfile } from "../../../supplier/business-profile";
 
 export async function saveBusinessProfile(_state: FormState, form: FormData): Promise<FormState> {
@@ -23,4 +23,18 @@ export async function saveBusinessProfile(_state: FormState, form: FormData): Pr
   }
   revalidatePath("/account/supplier");
   redirect("/account/supplier?state=saved");
+}
+
+export async function saveMarketplaceQuotePreference(form: FormData) {
+  const { auth, user } = await requireAccount();
+  const account = await accountProfile(auth.client, user);
+  if (formText(form, "owner") !== user.id || !account?.roles.includes("supplier") || !account.supplierProfile) {
+    redirect("/account/supplier?state=quote-error");
+  }
+  const { error, data } = await auth.client.from("supplier_business_profiles")
+    .update({ accepts_marketplace_quotes: form.get("acceptsMarketplaceQuotes") === "yes" })
+    .eq("user_id", user.id).eq("verification_status", "verified").select("user_id").maybeSingle();
+  if (error || !data) redirect("/account/supplier?state=quote-error");
+  revalidatePath("/account/supplier");
+  redirect("/account/supplier?state=quote-saved");
 }

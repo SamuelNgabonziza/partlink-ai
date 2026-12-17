@@ -3,6 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { parsePublishedCatalogue } from "../src/database/catalogue.ts";
 import { createCompatibilityEngine } from "../src/compatibility/engine.ts";
+import { testConcurrentCommercialAcceptance } from "./test-commercial-quotation-concurrency.mjs";
 import { testConcurrentInventoryEdits } from "./test-inventory-concurrency.mjs";
 import { testConcurrentWorkspaceEdits } from "./test-workspace-concurrency.mjs";
 
@@ -93,10 +94,17 @@ try {
       }
       console.log("Marketplace 3,000-offer benchmark, ten searches: " +
         marketplaceResults.find(row => row.marketplace_ten_searches_ms)?.marketplace_ten_searches_ms + " ms");
+      const quotationTests = await readFile(new URL("supabase/tests/phase12d.test.sql", root), "utf8");
+      const quotationResults = (await database.unsafe(quotationTests).simple()).flat();
+      if (!quotationResults.some(row => row.result?.startsWith("ok 1 - Phase 12D"))) {
+        throw new Error("Commercial quotation SQL verification did not complete");
+      }
       const secondSession = postgres({ ...localServer, database: name });
       try {
         await testConcurrentWorkspaceEdits(database, secondSession);
         await testConcurrentInventoryEdits(database, secondSession);
+        await testConcurrentCommercialAcceptance(database, secondSession);
+        console.log("Concurrent commercial quotations: one draft and one accepted revision");
         console.log("Concurrent inventory writes: one save, one stale-revision error");
         console.log("Two sessions at revision 1: observed lock, one save, one conflict, final revision 2");
       } finally {

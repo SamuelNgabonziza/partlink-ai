@@ -45,8 +45,15 @@ export async function startSourcingDatabase(users, roles, suppliers) {
 
   const businessFields = ["business_name", "business_email", "business_phone", "country_code", "locality",
     "service_areas", "device_categories", "part_categories"];
-  const paths = ["supplier_inventory", "rpc/find_marketplace_offers", "rpc/get_marketplace_offer", "rpc/get_marketplace_supplier", "rpc/save_supplier_marketplace_inventory", "supplier_inventory_rows", "rpc/list_supplier_inventory", "rpc/save_supplier_inventory", "rpc/list_public_supplier_offers", "supplier_business_profiles", "catalogue_imports", "sourcing_requests", "sourcing_participants", "supplier_offers", "rpc/manage_sourcing"];
+  const paths = ["rpc/read_marketplace_quotes", "rpc/manage_marketplace_quote", "rpc/marketplace_quote_enabled", "supplier_inventory", "rpc/find_marketplace_offers", "rpc/get_marketplace_offer", "rpc/get_marketplace_supplier", "rpc/save_supplier_marketplace_inventory", "supplier_inventory_rows", "rpc/list_supplier_inventory", "rpc/save_supplier_inventory", "rpc/list_public_supplier_offers", "supplier_business_profiles", "catalogue_imports", "sourcing_requests", "sourcing_participants", "supplier_offers", "rpc/manage_sourcing"];
   return { close, accepts: path => paths.includes(path), async serve(path, user, method, body, query) {
+    if (path === "rpc/marketplace_quote_enabled" && method === "POST") {
+      const [row] = await db.begin(async tx => {
+        await tx`set local role anon`;
+        return tx`select public.marketplace_quote_enabled(${body.p_listing}::uuid) as result`;
+      });
+      return { status: 200, body: row.result };
+    }
     if (path === "rpc/list_public_supplier_offers" && method === "POST") {
       const rows = await db.begin(async tx => {
         await tx`set local role anon`;
@@ -70,6 +77,19 @@ export async function startSourcingDatabase(users, roles, suppliers) {
       return await db.begin(async tx => {
         await tx`set local role authenticated`;
         await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: user.id, is_anonymous: false })}, true)`;
+        if (path === "rpc/read_marketplace_quotes" && method === "POST") {
+          const [row] = await tx`select public.read_marketplace_quotes(${body.p_request ?? null}::uuid) as result`;
+          return { status: 200, body: row.result };
+        }
+        if (path === "rpc/manage_marketplace_quote" && method === "POST") {
+          const [row] = await tx`select public.manage_marketplace_quote(${tx.json(body.command)}) as result`;
+          return { status: 200, body: row.result };
+        }
+        if (path === "supplier_business_profiles" && method === "PATCH") {
+          const rows = await tx`update public.supplier_business_profiles set accepts_marketplace_quotes=${body.accepts_marketplace_quotes}
+            where user_id=${query.get("user_id")?.slice(3)}::uuid and verification_status='verified' returning user_id`;
+          return { status: 200, body: rows[0] ?? null };
+        }
         if (path === "rpc/list_supplier_inventory" && method === "POST") {
           const [row] = await tx`select public.list_supplier_inventory(${body.p_search}, ${body.p_filter}, ${body.p_page}::integer) as result`;
           return { status: 200, body: row.result };

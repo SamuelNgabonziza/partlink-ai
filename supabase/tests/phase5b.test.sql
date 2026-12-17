@@ -31,7 +31,7 @@ insert into auth.users (id) values
   ('00000000-0000-4000-8000-000000000101'), ('00000000-0000-4000-8000-000000000102'),
   ('00000000-0000-4000-8000-000000000103'), ('00000000-0000-4000-8000-000000000104');
 
-select pg_temp.check_result(count(*) filter (where relname <> 'catalogue_imports') = 17 and bool_and(relrowsecurity), 'all public application tables have RLS')
+select pg_temp.check_result(count(*) filter (where relname <> 'catalogue_imports') = 18 and bool_and(relrowsecurity), 'all public application tables have RLS')
 from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r';
 select pg_temp.check_result(count(*) = 15 and bool_and(relrowsecurity), 'all private catalogue tables have RLS')
 from pg_class where relnamespace = 'partlink_catalogue'::regnamespace and relkind = 'r';

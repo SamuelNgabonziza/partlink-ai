@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ClipboardList, Package, Radar } from "lucide-react";
 import { accountProfile, requireAccount } from "../../../auth/server";
+import { getMarketplaceOffer } from "../../../database/marketplace";
 import { getPrivatePart } from "../../../database/private-catalogue";
 import { readInvitations, readReplies, readRequest, readRequests, readReviewedContext, readSupplierCatalogue } from "../../../database/reverse-sourcing";
 import { Panel } from "../../../components/ui";
@@ -28,7 +29,7 @@ const requestStatus: Record<string, string> = { draft: "Private draft", open: "O
 const availability: Record<string, string> = { "in-stock": "Supplier reports in stock", backorder: "Backorder", unknown: "Availability unknown", "out-of-stock": "Out of stock" };
 const condition: Record<string, string> = { new: "New", refurbished: "Refurbished", used: "Used", unspecified: "Condition unspecified" };
 type Search = Record<string, string | string[] | undefined>;
-type Seed = { manufacturer?: string; model?: string; partNumber?: string; component?: string; training?: boolean; specifications?: string };
+type Seed = { currency?: string; manufacturer?: string; model?: string; partNumber?: string; component?: string; training?: boolean; specifications?: string };
 type Reviewed = Awaited<ReturnType<typeof readReviewedContext>>;
 
 export default async function SourcingPage({ searchParams }: { searchParams: Promise<Search> }) {
@@ -44,17 +45,23 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
   const params = await searchParams;
   if (params.request !== undefined && !uuid(params.request)) notFound();
   const draftSeed = technician && params.new === "1";
-  const [requests, selected, privateRecord] = await Promise.all([
+  const marketplaceDraft = draftSeed && typeof params.listing === "string";
+  const [requests, selected, privateRecord, listing] = await Promise.all([
     readRequests(auth.client), params.request ? readRequest(auth.client, params.request) : null,
-    draftSeed && uuid(params.record) ? getPrivatePart(auth.client, user.id, params.record) : null,
-  ]).catch(() => [null, null, null] as const);
+    draftSeed && !marketplaceDraft && uuid(params.record) ? getPrivatePart(auth.client, user.id, params.record) : null,
+    marketplaceDraft && uuid(params.listing) ? getMarketplaceOffer(params.listing).catch(() => null) : null,
+  ]).catch(() => [null, null, null, null] as const);
   if (!requests) return <p role="alert">PartRadar is unavailable. Refresh the page to check again.</p>;
   if (params.request && !selected) notFound();
   const owner = technician && selected?.owner_id === user.id;
   const inbox = supplier && selected && selected.owner_id !== user.id;
   if (selected && !owner && !inbox) notFound();
   const query = typeof params.q === "string" ? params.q.slice(0, 160) : "";
-  const seed = privateRecord ? privateSeed(privateRecord, params,
+  const listingComponent = listing?.category.toLowerCase();
+  const validListing = listing && (listingComponent === "keyboard" || listingComponent === "touchpad");
+  const seed = validListing ? { manufacturer: listing.manufacturer, model: listing.model,
+    partNumber: listing.part_number.length <= 120 ? listing.part_number : "", component: listingComponent, currency: listing.currency }
+    : privateRecord ? privateSeed(privateRecord, params,
     await readReviewedContext(auth.supabaseOrigin, { training: privateRecord.rights === "synthetic" })) : demoSeed(params);
   const [offers, invitations, reviewed, privateParts] = selected ? await Promise.all([
     readReplies(auth.client, selected.id), owner ? readInvitations(auth.client, selected.id) : [], readReviewedContext(auth.supabaseOrigin, selected),
@@ -71,7 +78,9 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
       <p><Link href="/account/catalogue" prefetch={false}>Manage your private catalogue</Link></p>
       <p><Link href="/account/supplier" prefetch={false}>Manage supplier business profile</Link></p>
     </details>}
-    {draftSeed && <NewRequest actor={user.id} seed={seed} />}
+    {marketplaceDraft && !validListing && <p role="alert">This published offer is unavailable or outside the supported sourcing categories.</p>}
+    {marketplaceDraft && validListing && <p>Review these published identifiers before saving. The marketplace listing supplies no compatibility evidence, reservation or supplier invitation.</p>}
+    {draftSeed && (!marketplaceDraft || validListing) && <NewRequest actor={user.id} seed={seed} />}
     {!selected && !draftSeed && <Panel icon={ClipboardList} title={supplier && !technician ? "Your inbox" : "Your requests"}>
       {requests.length ? <ul className="item-list">{requests.map(request => <li key={request.id}>
         <span><strong>{request.device_model}</strong><small>{request.part_number || request.component} · {requestStatus[request.status]}{request.training ? " · Synthetic" : ""}</small></span>
@@ -130,7 +139,7 @@ function NewRequest({ actor, seed }: { actor: string; seed: Seed }) {
         <label>Component<select name="component" defaultValue={seed.component}><option value="keyboard">Keyboard</option><option value="touchpad">Touchpad</option></select></label>
         <label>Quantity<input name="quantity" type="number" min={1} max={999} defaultValue={1} required /></label>
         <label>Delivery area (optional)<input name="location" maxLength={120} placeholder="e.g. Kampala" /></label>
-        <label>Currency<select name="currency"><option>UGX</option><option>USD</option><option>KES</option></select></label>
+        <label>Currency<select name="currency" defaultValue={seed.currency ?? "UGX"}><option>UGX</option><option>USD</option><option>KES</option></select></label>
         <label>Maximum budget including delivery (optional)<input name="budget" maxLength={18} inputMode="decimal" /></label>
       </div>
       <label>What should the supplier provide?<textarea name="scope" rows={2} maxLength={1200} required

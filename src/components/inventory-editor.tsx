@@ -5,10 +5,13 @@ import { saveInventory } from "../app/account/supplier/inventory/actions";
 import { initialFormState } from "../auth/input";
 import type { InventoryRow } from "../database/supplier-inventory";
 import { availabilityLabels, conditions } from "../supplier/inventory";
+import { marketplaceSpecLabels } from "../supplier/marketplace";
 import { currencies, isCurrency } from "../workflow/quotation";
 import { currencyAmount } from "../workflow/reverse-sourcing";
 
-export function InventoryEditor({ item, owner, mayPublish }: { item: InventoryRow; owner: string; mayPublish: boolean }) {
+export function InventoryEditor({ item, owner, mayPublish, marketplaceName, declaresFit }: {
+  item: InventoryRow; owner: string; mayPublish: boolean; marketplaceName: string; declaresFit: boolean;
+}) {
   const [state, action, busy] = useActionState(saveInventory, initialFormState);
   const error = useRef<HTMLDivElement>(null);
   useEffect(() => { if (state.error) error.current?.focus(); }, [state]);
@@ -22,6 +25,9 @@ export function InventoryEditor({ item, owner, mayPublish }: { item: InventoryRo
   });
   const [reviewed, setReviewed] = useState(false);
   const [permission, setPermission] = useState(false);
+  const [details, setDetails] = useState(false);
+  const [publicName, setPublicName] = useState(marketplaceName);
+  const [fit, setFit] = useState(declaresFit);
   const textFields = [
     ["manufacturer", "Manufacturer"], ["model", "Device model"], ["partNumber", "Part number"], ["category", "Part category"],
   ] as const;
@@ -62,6 +68,16 @@ export function InventoryEditor({ item, owner, mayPublish }: { item: InventoryRo
     {values.visibility === "public" && <label className="inventory-check"><input type="checkbox" name="publicationPermission" value="yes"
       required checked={permission} onChange={e => setPermission(e.target.checked)} />
       I am allowed to publish these supplier-created product identifiers and offer details.</label>}
+    {values.visibility === "public" && <fieldset className="inventory-add-fields">
+      <legend>Public marketplace details</legend>
+      <label>Public component name<input name="marketplaceName" value={publicName} onChange={e => setPublicName(e.target.value)}
+        required maxLength={120} /></label>
+      <p className="hint">The marketplace shows your verified business name, town and country code. It can show these specification fields if you provide them: {Object.values(marketplaceSpecLabels).join(", ")}. Keep contact details, private references and internal costs out of all public fields.</p>
+      <label className="inventory-check"><input name="declaresFit" type="checkbox" value="yes" checked={fit}
+        onChange={e => setFit(e.target.checked)} /> I declare that this part fits the listed device. This is a supplier claim.</label>
+      <label className="inventory-check"><input name="marketplacePermission" type="checkbox" value="yes" required checked={details}
+        onChange={e => setDetails(e.target.checked)} /> I approve publishing the business location, business name, component name and listed specifications.</label>
+    </fieldset>}
     {!mayPublish && <p className="hint">Publication requires a verified supplier business, an active supplier role and a record you created.</p>}
     <button className="button primary" disabled={busy} type="submit">{busy ? "Saving inventory…" : "Save inventory"}</button>
   </form>;

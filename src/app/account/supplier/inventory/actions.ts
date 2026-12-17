@@ -12,8 +12,15 @@ export async function saveInventory(_state: FormState, form: FormData): Promise<
   try { input = readInventoryForm(form); }
   catch (error) { return { error: error instanceof Error ? error.message : "Review the inventory details." }; }
 
+  const name = formText(form, "marketplaceName").trim();
+  const details = form.get("marketplacePermission") === "yes";
+  if (input.p_publish && (!details || !name || name.length > 120 || /[@\u0000-\u001f\u007f]|https?:\/\/|www\./i.test(name))) {
+    return { error: "Enter a public component name and confirm permission to publish the marketplace details." };
+  }
   try {
-    const { error } = await auth.client.rpc("save_supplier_inventory", input);
+    const { error } = await auth.client.rpc("save_supplier_marketplace_inventory", { ...input,
+      p_name: name, p_publish_details: details, p_supplier_declares_fit: form.get("declaresFit") === "yes",
+    });
     if (error?.code === "40001") return { error: "This record was updated elsewhere. Reload it before saving again." };
     if (error?.code === "23505") return { error: "That identity already exists in your catalogue. Open the existing record to review it." };
     if (error?.code === "42501") return { error: "This action is unavailable. Check ownership, your supplier role and publication eligibility." };

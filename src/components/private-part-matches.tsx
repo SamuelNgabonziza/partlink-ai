@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { marketplacePartLink } from "../supplier/marketplace";
 import type { PrivatePartSummary } from "../catalogue/private-reader";
 
 export function PrivatePartMatches({ parts, comparison = [], onToggle }: {
@@ -14,6 +15,8 @@ export function PrivatePartMatches({ parts, comparison = [], onToggle }: {
         disabled={comparison.length >= 2 && !comparison.includes(part.id)} onChange={() => onToggle(part.id)} />
         Compare<span className="sr-only"> {part.partNumber}</span></label>}
       <Link className="button secondary" href={"/account/catalogue/" + part.id} prefetch={false}>Check in PartGraph <span className="sr-only">{part.partNumber}</span></Link>
+      {part.rights === "original" && <Link href={marketplacePartLink({ manufacturer: part.manufacturer, model: part.model,
+        part: part.partNumber, category: part.category })} prefetch={false}>Find published offers <span className="sr-only">for {part.partNumber}</span></Link>}
     </div>
   </li>)}</ul>;
 }

@@ -86,6 +86,13 @@ try {
       if (!inventoryResults.flat().some(row => row.result?.startsWith("ok 1 - Phase 12B"))) {
         throw new Error("Inventory SQL verification did not complete");
       }
+      const marketplaceTests = await readFile(new URL("supabase/tests/phase12c.test.sql", root), "utf8");
+      const marketplaceResults = (await database.unsafe(marketplaceTests).simple()).flat();
+      if (!marketplaceResults.some(row => row.result?.startsWith("ok 1 - Phase 12C"))) {
+        throw new Error("Marketplace SQL verification did not complete");
+      }
+      console.log("Marketplace 3,000-offer benchmark, ten searches: " +
+        marketplaceResults.find(row => row.marketplace_ten_searches_ms)?.marketplace_ten_searches_ms + " ms");
       const secondSession = postgres({ ...localServer, database: name });
       try {
         await testConcurrentWorkspaceEdits(database, secondSession);

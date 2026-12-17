@@ -33,11 +33,19 @@ export async function startSourcingDatabase(users, roles, suppliers) {
       for (const role of roles.get(user.id) ?? []) await db`insert into public.account_roles (user_id, role) values (${user.id}, ${role})`;
       if (suppliers.has(user.id)) await db`insert into public.supplier_profiles (user_id, trading_name) values (${user.id}, ${suppliers.get(user.id)})`;
     }
+    if (process.env.PARTLINK_MARKETPLACE_DB_TEST === "1") {
+      const owner = users.find(user => user.email === "supplier-marketplace@example.invalid");
+      await db`insert into public.supplier_business_profiles
+        (user_id,business_name,business_email,country_code,locality,service_areas,device_categories,part_categories)
+        values (${owner.id},'Synthetic Marketplace Business','marketplace-private@example.invalid','UG','Kampala',
+          '{Private service area}','{laptop}','{keyboard}')`;
+      await db`update public.supplier_business_profiles set verification_status='verified' where user_id=${owner.id}`;
+    }
   } catch (error) { await close(); throw error; }
 
   const businessFields = ["business_name", "business_email", "business_phone", "country_code", "locality",
     "service_areas", "device_categories", "part_categories"];
-  const paths = ["supplier_inventory_rows", "rpc/list_supplier_inventory", "rpc/save_supplier_inventory", "rpc/list_public_supplier_offers", "supplier_business_profiles", "catalogue_imports", "sourcing_requests", "sourcing_participants", "supplier_offers", "rpc/manage_sourcing"];
+  const paths = ["supplier_inventory", "rpc/find_marketplace_offers", "rpc/get_marketplace_offer", "rpc/get_marketplace_supplier", "rpc/save_supplier_marketplace_inventory", "supplier_inventory_rows", "rpc/list_supplier_inventory", "rpc/save_supplier_inventory", "rpc/list_public_supplier_offers", "supplier_business_profiles", "catalogue_imports", "sourcing_requests", "sourcing_participants", "supplier_offers", "rpc/manage_sourcing"];
   return { close, accepts: path => paths.includes(path), async serve(path, user, method, body, query) {
     if (path === "rpc/list_public_supplier_offers" && method === "POST") {
       const rows = await db.begin(async tx => {
@@ -46,6 +54,17 @@ export async function startSourcingDatabase(users, roles, suppliers) {
       });
       return { status: 200, body: rows.map(row => ({ ...row, price_minor: Number(row.price_minor) })) };
     }
+    if (method === "POST" && ["rpc/find_marketplace_offers", "rpc/get_marketplace_offer", "rpc/get_marketplace_supplier"].includes(path)) {
+      const result = await db.begin(async tx => {
+        await tx`set local role anon`;
+        const [row] = path === "rpc/find_marketplace_offers"
+          ? await tx`select public.find_marketplace_offers(${tx.json(body.p_filters)}) as result`
+          : path === "rpc/get_marketplace_offer" ? await tx`select public.get_marketplace_offer(${body.p_listing}::uuid) as result`
+            : await tx`select public.get_marketplace_supplier(${body.p_supplier}::uuid) as result`;
+        return row.result;
+      });
+      return { status: 200, body: result };
+    }
     if (!user) return { status: 401, body: { code: "42501", message: "An account is required" } };
     try {
       return await db.begin(async tx => {
@@ -53,6 +72,13 @@ export async function startSourcingDatabase(users, roles, suppliers) {
         await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: user.id, is_anonymous: false })}, true)`;
         if (path === "rpc/list_supplier_inventory" && method === "POST") {
           const [row] = await tx`select public.list_supplier_inventory(${body.p_search}, ${body.p_filter}, ${body.p_page}::integer) as result`;
+          return { status: 200, body: row.result };
+        }
+        if (path === "rpc/save_supplier_marketplace_inventory" && method === "POST") {
+          const [row] = await tx`select public.save_supplier_marketplace_inventory(${body.p_id}::uuid, ${body.p_revision}::integer,
+            ${tx.json(body.p_part)}, ${body.p_quantity}::integer, ${body.p_condition}, ${body.p_availability},
+            ${body.p_currency}, ${body.p_price_minor}::bigint, ${body.p_reviewed}, ${body.p_publish}, ${body.p_publish_authorized},
+            ${body.p_name}, ${body.p_supplier_declares_fit}, ${body.p_publish_details}) as result`;
           return { status: 200, body: row.result };
         }
         if (path === "rpc/save_supplier_inventory" && method === "POST") {
@@ -90,6 +116,8 @@ export async function startSourcingDatabase(users, roles, suppliers) {
         if (method !== "GET" || path.startsWith("rpc/")) return { status: 405, body: { code: "42501", message: "Method unavailable" } };
         const exact = (field) => query.get(field)?.startsWith("eq.") ? query.get(field).slice(3) : null;
         let rows;
+        if (path === "supplier_inventory") rows = await tx`select marketplace from public.supplier_inventory
+          where catalogue_id = ${exact("catalogue_id")}::uuid`;
         if (path === "supplier_inventory_rows") rows = await tx`select * from public.supplier_inventory_rows
           where id = ${exact("id")}::uuid and owner_id = ${exact("owner_id")}::uuid`;
         if (path === "supplier_business_profiles") rows = await tx`select * from public.supplier_business_profiles

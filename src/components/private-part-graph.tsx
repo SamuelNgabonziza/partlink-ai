@@ -10,6 +10,7 @@ import type { Configuration } from "../catalogue/types";
 import { createPartGraph, explainConstraints, nextStep } from "../compatibility/part-graph";
 import { evaluateDemoFit, verdictLabels } from "../workflow/repair";
 import { demoHandoffLink } from "../workflow/demo-handoff";
+import { marketplacePartLink } from "../supplier/marketplace";
 import { Panel } from "./ui";
 import { PartGraphQuestions } from "./part-graph-questions";
 
@@ -98,6 +99,8 @@ export function PrivatePartGraph({ record, evidence, asOf, evidenceUnavailable, 
         </form>}
       </Panel>
     </div>
+    {record.rights === "original" && <div><Link href={marketplacePartLink({ manufacturer: record.manufacturer, model: record.model,
+      category: record.category, part: graph?.relationships.part?.partNumber ?? record.partNumber })} prefetch={false}>Find published offers for this part</Link></div>}
     {canSource && <div><Link className="button secondary" prefetch={false} href={"/account/sourcing?" + sourcing}>Create supplier request</Link></div>}
   </>;
 }

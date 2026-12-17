@@ -39,6 +39,11 @@ export async function startAuthStub() {
   const roles = new Map([[supplier.id, ["supplier"]], [alternate.id, ["supplier"]],
     [technician.id, ["technician"]], [sourcingTechnician.id, ["technician"]]]);
   const supplierNames = new Map([[supplier.id, "Synthetic Supply"], [alternate.id, "Synthetic Second Supply"]]);
+  if (process.env.PARTLINK_MARKETPLACE_DB_TEST === "1") {
+    const marketSupplier = addUser("supplier-marketplace@example.invalid", "supplier", "Synthetic Market Supplier");
+    roles.set(marketSupplier.id, ["supplier"]);
+    supplierNames.set(marketSupplier.id, "Synthetic Marketplace Business");
+  }
   const sourcing = process.env.PARTLINK_SOURCING_DB_TEST === "1"
     ? await (await import("./sourcing-db.mjs")).startSourcingDatabase([...users.values()].map(item => item.user), roles, supplierNames) : null;
 

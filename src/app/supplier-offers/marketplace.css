@@ -1,0 +1,18 @@
+.marketplace, .marketplace-card { min-width: 0; overflow-wrap: anywhere; }
+.marketplace-filter, .marketplace-results, .marketplace-facts { display: grid; gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.marketplace-filter label { display: grid; gap: 0.25rem; min-width: 0; }
+.marketplace-filter :is(input, select) { width: 100%; min-width: 0; }
+.marketplace-filter .marketplace-all { grid-column: 1 / -1; }
+.marketplace-filter .check { display: flex; align-items: center; }
+.marketplace-filter .check input { width: 1.1rem; min-width: 1.1rem; }
+.marketplace-wide { margin: 0; padding: 0; list-style: none; }
+.marketplace-results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.marketplace-card { padding: 0.9rem; background: var(--subtle); border: 1px solid var(--line); border-radius: var(--radius); }
+.marketplace-card h2 { margin: 0; font-size: 1.125rem; }
+.marketplace-card p { margin: 0.35rem 0; }
+.marketplace-card .market-price { font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.marketplace-facts { margin: 0; }
+.marketplace-facts dd { margin: 0; font-weight: 700; }
+.marketplace nav { margin-top: 1rem; }
+@media (max-width: 38rem) { .marketplace-results { grid-template-columns: minmax(0, 1fr); } }

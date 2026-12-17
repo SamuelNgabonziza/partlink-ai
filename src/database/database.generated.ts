@@ -607,6 +607,12 @@ export type Database = {
           },
         ]
       }
+      supplier_inventory: {
+        Row: { catalogue_id: string; listing_id: string; marketplace: Json | null }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       supplier_business_profiles: {
         Row: {
           business_email: string | null
@@ -793,6 +799,15 @@ export type Database = {
       list_supplier_inventory: {
         Args: { p_search: string; p_filter: string; p_page: number }
         Returns: Json
+      }
+      find_marketplace_offers: { Args: { p_filters: Json }; Returns: Json }
+      get_marketplace_offer: { Args: { p_listing: string }; Returns: Json }
+      get_marketplace_supplier: { Args: { p_supplier: string }; Returns: Json }
+      save_supplier_marketplace_inventory: {
+        Args: { p_id: string; p_revision: number; p_part: Json; p_quantity: number; p_condition: string;
+          p_availability: string; p_currency: string; p_price_minor: number; p_reviewed: boolean;
+          p_publish: boolean; p_publish_authorized: boolean; p_name: string; p_supplier_declares_fit: boolean; p_publish_details: boolean }
+        Returns: number
       }
       list_public_supplier_offers: {
         Args: { p_after?: string }

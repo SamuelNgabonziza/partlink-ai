@@ -34,6 +34,9 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
   ]) : [null, null];
   const data = list?.error ? null : list?.data as unknown as InventoryPage | undefined;
   const record = selected?.data;
+  const stored = record ? await auth.client.from("supplier_inventory").select("marketplace").eq("catalogue_id", record.id).maybeSingle() : null;
+  const projection = stored?.data?.marketplace;
+  const publication = projection && typeof projection === "object" && !Array.isArray(projection) ? projection : null;
   const eligible = business.data?.verification_status === "verified" &&
     Boolean(account?.supplierProfile && account.roles.includes("supplier"));
   function link(next: number, edit?: string) {
@@ -50,7 +53,7 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
         <Link href="/account/supplier" prefetch={false}>Supplier business profile</Link>
         {show && <><Link href={base + "?add=1"} prefetch={false}>Add one part</Link>
           <Link href="/account/catalogue" prefetch={false}>Import CSV with CatalogAI</Link>
-          <Link href="/supplier-offers" prefetch={false}>View public offers</Link></>}
+          <Link href="/supplier-offers" prefetch={false}>View marketplace</Link></>}
       </div>
       {business.error || !account ? <Feedback error>Inventory access could not be loaded. Refresh to try again.</Feedback>
         : !show ? <p>Save your <Link href="/account/supplier" prefetch={false}>supplier business profile</Link> to manage stock.</p>
@@ -66,7 +69,9 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
           {record && <Panel title="Edit inventory" icon={Package} description={"Editing " + record.part_number}>
             <p><Link href={link(page)} prefetch={false}>Close inventory editor</Link></p>
             <InventoryEditor key={record.id + ":" + record.revision} item={record} owner={user.id}
-              mayPublish={eligible && record.rights === "original"} />
+              mayPublish={eligible && record.rights === "original"}
+              marketplaceName={typeof publication?.name === "string" ? publication.name : record.category}
+              declaresFit={publication?.declares_fit === true} />
           </Panel>}
           <dl className="inventory-totals">
             <div><dt>Total catalogue records</dt><dd>{data.summary.total}</dd></div>

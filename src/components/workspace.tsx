@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowRight, Bookmark, Camera, Check, Clock3, Compass, Laptop, LayoutGrid, Plus, Radar, Search, Settings, Wrench } from "lucide-react";
+import { ArrowRight, Bookmark, Camera, Check, Clock3, Compass, Laptop, LayoutGrid, Plus, Radar, Search, Settings, Store, Wrench } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { catalogue, describeModel } from "../workflow/demo-catalogue.ts";
 import { newRepair } from "../workflow/repair-draft.ts";
@@ -280,6 +280,7 @@ export function RepairWorkspace({ data, error, update, account, accountMenu, ini
           {id === "job" && (account?.canSource || account?.canSupply) &&
             <Link href="/account/sourcing" prefetch={false}><Radar size={19} aria-hidden /> <span>{account.canSource ? "Sourcing" : "Inbox"}</span></Link>}
         </div>)}
+        <Link href="/supplier-offers" prefetch={false}><Store size={19} aria-hidden /> <span>Marketplace</span></Link>
       </nav>
       <p className="sidebar-foot">Identify. Verify. Source. Repair.</p>
     </aside>
@@ -293,6 +294,7 @@ export function RepairWorkspace({ data, error, update, account, accountMenu, ini
             requestAnimationFrame(focusLabelUpload);
           } },
           { label: "Assistant", keywords: "guidance help", href: "/assistant" },
+          { label: "Marketplace", keywords: "parts supplier published stock", href: "/supplier-offers" },
           { label: "History", keywords: "saved devices repairs drafts", run: () => navigate("history") },
           { label: "Settings", keywords: "appearance privacy", run: () => navigate("settings") },
           ...(account ? [{ label: "Private catalogue", keywords: "parts imports", href: "/account/catalogue" }] : []),

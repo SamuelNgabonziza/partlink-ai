@@ -820,6 +820,10 @@ export type Database = {
         Args: { p_search: string; p_filter: string; p_page: number }
         Returns: Json
       }
+      place_market_order: { Args: { p_request: string; p_quote_version: number; p_operation: string; p_confirm: boolean }; Returns: string }
+      advance_market_order: { Args: { p_order: string; p_version: number; p_operation: string; p_action: string; p_confirm: boolean; p_note?: string }; Returns: string }
+      read_market_orders: { Args: { p_order?: string; p_request?: string }; Returns: Json }
+      read_inventory_reservations: { Args: { p_stock: string[] }; Returns: Json }
       marketplace_quote_enabled: { Args: { p_listing: string }; Returns: boolean }
       manage_marketplace_quote: { Args: { command: Json }; Returns: string }
       read_marketplace_quotes: { Args: { p_request?: string }; Returns: Json }

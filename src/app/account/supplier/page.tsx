@@ -55,6 +55,7 @@ export default async function SupplierPage({ searchParams }: { searchParams: Pro
           <p>Buyers can share a request about a published part with your business. The request arrives in your private quotation inbox.</p>
           <div><button className="button secondary">Save quotation preference</button></div>
         </form>
+        <p><Link href="/account/orders" prefetch={false}>Open supplier orders</Link></p>
         <p><Link href="/account/quotations" prefetch={false}>Open marketplace quotation inbox</Link></p>
       </Panel>}
       <Panel title={profile ? "Edit business details" : "Register your business"} icon={Building2}

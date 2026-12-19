@@ -104,7 +104,7 @@ try {
         await testConcurrentWorkspaceEdits(database, secondSession);
         await testConcurrentInventoryEdits(database, secondSession);
         await testConcurrentCommercialAcceptance(database, secondSession);
-        console.log("Concurrent commercial quotations: one draft and one accepted revision");
+        console.log("Commercial quotation and order checks passed, including concurrent limited stock, expiry and single deduction");
         console.log("Concurrent inventory writes: one save, one stale-revision error");
         console.log("Two sessions at revision 1: observed lock, one save, one conflict, final revision 2");
       } finally {

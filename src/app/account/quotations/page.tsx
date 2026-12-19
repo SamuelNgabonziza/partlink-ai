@@ -6,6 +6,8 @@ import { currentWorkspaceIdentity, requireAccount } from "../../../auth/server";
 import { AuthShell } from "../../../components/auth-shell";
 import { CommercialQuoteForm } from "../../../components/commercial-quote-form";
 import { PrintQuotationButton, QuotationPrintDocument } from "../../../components/quotation-print-document";
+import { MarketOrderForm } from "../../../components/market-order-form";
+import { orderPath, orderWindowClosed, type MarketOrder } from "../../../workflow/market-order";
 import { SourcingEstimate } from "../../../components/sourcing-estimate";
 import { Feedback, Panel } from "../../../components/ui";
 import { marketplaceQuoteEnabled, readCommercialQuotes } from "../../../database/commercial-quotations";
@@ -43,6 +45,9 @@ export default async function CommercialQuotes({ searchParams }: {
   const selected = request ? rows?.[0] : undefined;
   if (request && rows && !selected) notFound();
   const terms = selected && currentQuote(selected);
+  const orderResult = selected?.state === "accepted" && selected.buyer
+    ? await auth.client.rpc("read_market_orders", { p_request: selected.id }) : undefined;
+  const orders = Array.isArray(orderResult?.data) ? orderResult.data as MarketOrder[] : null;
 
   return <AuthShell wide title="Marketplace quotations" description="Send requests and review agreed terms with your supplier."
     identity={identity}>
@@ -50,6 +55,7 @@ export default async function CommercialQuotes({ searchParams }: {
       <nav className="actions" aria-label="Quotation navigation">
         {(listing || request) && <Link href={quotationPath} prefetch={false}>All quotations</Link>}
         <Link href={marketplacePath} prefetch={false}>Browse marketplace</Link>
+        <Link href={orderPath} prefetch={false}>Marketplace orders</Link>
         <Link href="/account/sourcing" prefetch={false}>PartRadar sourcing</Link>
       </nav>
       {!rows && <Feedback error>Your quotation records could not be loaded. Refresh to try again.</Feedback>}
@@ -79,7 +85,16 @@ export default async function CommercialQuotes({ searchParams }: {
           <SourcingEstimate initial={quoteFromReply({ quote_currency: terms.currency, quantity: terms.offeredQuantity },
             { currency: terms.currency, unit_price_minor: terms.unitMinor, transport_minor: terms.deliveryMinor })}
             identity={{ device: terms.model, partNumber: terms.partNumber, status: "provisional" }} />
-        </> : <RequestDetail request={selected} actor={user.id} />)}
+        </> : <>
+          <RequestDetail request={selected} actor={user.id} />
+          {selected.state === "accepted" && selected.buyer && terms && <Panel title="Marketplace order">
+            {!orders ? <Feedback error>Order status could not be loaded. Refresh to try again.</Feedback> :
+              orders[0] ? <Link href={orderPath + "?order=" + orders[0].id} prefetch={false}>View order</Link> :
+                orderWindowClosed(terms.validUntil) ? <p>The order window for this quotation has expired.</p> :
+                  <MarketOrderForm actor={user.id} id={selected.id} operation={randomUUID()} version={terms.quoteVersion}
+                    action="place" label="Place order and reserve stock" confirmation="I confirm the accepted terms and want to reserve the parts." />}
+          </Panel>}
+        </>)}
     </div>
   </AuthShell>;
 }

@@ -54,6 +54,82 @@ export async function testConcurrentCommercialAcceptance(first, second) {
       (select quantity from public.supplier_inventory where catalogue_id=${part}) quantity,
       (select terms->>'totalMinor' from public.sourcing_quote_events where request_id=${requestId} and action='accept') total`;
     assert.deepEqual(row, { accepted: 1, drafts: 1, quantity: 8, total: "175000" });
+    await first`update public.supplier_inventory set quantity=3 where catalogue_id=${part}`;
+    async function acceptAnotherQuote(fulfillment = "delivery") {
+      const id = randomUUID();
+      await act(first, buyer, command("draft", 0, { requestId: id, listingId: listing, quantity: 2, fulfillment }));
+      await act(first, buyer, command("send", 1, { requestId: id }));
+      await act(first, seller, command("quote", 2, { requestId: id, quantity: 2, currency: "UGX", unitMinor: 85000,
+        deliveryMinor: fulfillment === "delivery" ? 5000 : 0, fulfillment, availability: "in-stock", validDays: 2, note: "Synthetic fulfilment arrangements" }));
+      await act(first, buyer, command("accept", 3, { requestId: id }));
+      return id;
+    }
+    const secondRequest = await acceptAnotherQuote();
+    const thirdRequest = await acceptAnotherQuote();
+    const fourthRequest = await acceptAnotherQuote("collection");
+    const staleRequest = await acceptAnotherQuote();
+    const as = (client, actor, run) => client.begin(async tx => {
+      await tx`set local role authenticated`;
+      await tx`select set_config('request.jwt.claims',${JSON.stringify({ sub: actor, is_anonymous: false })},true)`;
+      return run(tx);
+    });
+    const place = (client, actor, request, version = 3) => as(client, actor, async tx => {
+      const [placed] = await tx`select public.place_market_order(${request},${version},${randomUUID()},true) id`;
+      return placed.id;
+    });
+    const advance = (actor, order, version, action, operation = randomUUID()) => as(first, actor, tx =>
+      tx`select public.advance_market_order(${order},${version},${operation},${action},true)`);
+    await assert.rejects(place(first, buyer, requestId, 2), { code: "23514" });
+    const race = await Promise.allSettled([place(first, buyer, requestId), place(second, buyer, secondRequest)]);
+    assert.equal(race.filter(result => result.status === "fulfilled").length, 1);
+    assert.equal(race.find(result => result.status === "rejected")?.reason.code, "23514");
+    const winner = race[0].status === "fulfilled" ? 0 : 1;
+    const requests = [requestId, secondRequest];
+    const firstOrder = race[winner].value;
+    assert.equal(await place(first, buyer, requests[winner]), firstOrder);
+    await assert.rejects(place(first, seller, requests[1 - winner]), { code: "42501" });
+    await assert.rejects(advance(buyer, firstOrder, 1, "confirm"), { code: "23514" });
+    const [inventoryTotals] = await as(first, seller, tx =>
+      tx`select public.read_inventory_reservations(array[${part}]::uuid[]) result`);
+    assert.deepEqual(inventoryTotals.result[part], { reserved: 2, available: 1, fulfilled: 0 });
+    const [hiddenInventory] = await as(first, buyer, tx =>
+      tx`select public.read_inventory_reservations(array[${part}]::uuid[]) result`);
+    assert.deepEqual(hiddenInventory.result, {});
+    await assert.rejects(first`update public.supplier_inventory set quantity=1 where catalogue_id=${part}`, { code: "23514" });
+    await first`update public.supplier_inventory set quantity=2 where catalogue_id=${part}`;
+    const [publicStock] = await first`select public.get_marketplace_offer(${listing}) as listing`;
+    assert.equal(publicStock.listing.availability, "out-of-stock");
+    assert.equal(publicStock.listing.quantity, undefined);
+    await first`update public.supplier_inventory set quantity=3 where catalogue_id=${part}`;
+    const cancellation = randomUUID();
+    await advance(buyer, firstOrder, 1, "cancel", cancellation);
+    await advance(buyer, firstOrder, 1, "cancel", cancellation);
+    const expiring = await place(first, buyer, requests[1 - winner]);
+    await first`update public.market_orders set created_at=now()-interval '2 days', expires_at=now()-interval '1 day'
+      where id=${expiring}`;
+    await assert.rejects(advance(seller, expiring, 1, "confirm"), { code: "23514" });
+    const [expired] = await as(first, buyer, tx =>
+      tx`select public.read_market_orders(${expiring}) result`);
+    assert.equal(expired.result[0].state, "expired");
+    const rejected = await place(first, buyer, thirdRequest);
+    await advance(seller, rejected, 1, "reject");
+    const delivered = await place(first, buyer, fourthRequest);
+    await advance(seller, delivered, 1, "confirm");
+    await advance(seller, delivered, 2, "prepare");
+    await assert.rejects(advance(seller, delivered, 3, "dispatch"), { code: "23514" });
+    await advance(seller, delivered, 3, "ready");
+    const handover = randomUUID();
+    await advance(seller, delivered, 4, "collect", handover);
+    await advance(seller, delivered, 4, "collect", handover);
+    await assert.rejects(advance(seller, delivered, 5, "collect"), { code: "23514" });
+    await assert.rejects(advance(seller, delivered, 5, "receive"), { code: "23514" });
+    await advance(buyer, delivered, 5, "receive");
+    await advance(buyer, delivered, 6, "complete");
+    const [finalStock] = await first`select quantity, marketplace is not null published from public.supplier_inventory
+      where catalogue_id=${part}`;
+    assert.deepEqual(finalStock, { quantity: 1, published: true });
+    await first`update public.supplier_business_profiles set verification_status='changes_requested' where user_id=${seller}`;
+    await assert.rejects(place(first, buyer, staleRequest), { code: "23514", message: "The selected supplier is no longer eligible" });
   } finally {
     await first`delete from auth.users where id in (${buyer},${seller})`;
   }

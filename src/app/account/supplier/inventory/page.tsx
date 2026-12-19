@@ -34,6 +34,10 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
   ]) : [null, null];
   const data = list?.error ? null : list?.data as unknown as InventoryPage | undefined;
   const record = selected?.data;
+  const stockIds = [...new Set([...(data?.rows.map(row => row.id) ?? []), ...(record ? [record.id] : [])])];
+  const stockResult = stockIds.length ? await auth.client.rpc("read_inventory_reservations", { p_stock: stockIds }) : null;
+  const stock = stockResult?.data as Record<string, { reserved: number; available: number; fulfilled: number }> | null;
+  const selectedStock = record ? stock?.[record.id] : undefined;
   const stored = record ? await auth.client.from("supplier_inventory").select("marketplace").eq("catalogue_id", record.id).maybeSingle() : null;
   const projection = stored?.data?.marketplace;
   const publication = projection && typeof projection === "object" && !Array.isArray(projection) ? projection : null;
@@ -68,6 +72,7 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
           {params.edit && !record && <Feedback error>This catalogue record is unavailable.</Feedback>}
           {record && <Panel title="Edit inventory" icon={Package} description={"Editing " + record.part_number}>
             <p><Link href={link(page)} prefetch={false}>Close inventory editor</Link></p>
+            {selectedStock && <p>Physical stock {record.quantity} · Reserved {selectedStock.reserved} · Available to order {selectedStock.available} · Fulfilled {selectedStock.fulfilled}</p>}
             <InventoryEditor key={record.id + ":" + record.revision} item={record} owner={user.id}
               mayPublish={eligible && record.rights === "original"}
               marketplaceName={typeof publication?.name === "string" ? publication.name : record.category}
@@ -95,6 +100,7 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
               <button className="button secondary" type="submit">Apply filters</button>
             </form>
             <p role="status">{data.totalFound} matching records</p>
+            {stockResult?.error && <Feedback error>Reservation totals are temporarily unavailable.</Feedback>}
             {data.rows.length ? <ul className="item-list inventory-rows">{data.rows.map(row => <li key={row.id}>
               <div><strong>{row.part_number}</strong> · {row.manufacturer} {row.model}<br />
                 {row.quantity === null ? "Stock not recorded" : row.quantity + " units"}
@@ -102,6 +108,7 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
                 {row.price_minor !== null && isCurrency(row.currency) ? " · " + formatMoney(row.price_minor, row.currency) : ""}
                 {" · "}{row.published ? "Published" : "Private"}
                 {row.availability === "in-stock" && row.quantity !== null && row.quantity <= 5 && <strong> · Low stock</strong>}<br />
+                {stock?.[row.id] && <><small>Reserved {stock[row.id]!.reserved} · Available to order {stock[row.id]!.available} · Fulfilled {stock[row.id]!.fulfilled}</small><br /></>}
                 <time dateTime={row.updated_at}>{when(row.updated_at)}</time>
               </div>
               <Link href={link(page, row.id)} prefetch={false} aria-label={"Edit inventory for " + row.part_number}>Edit inventory</Link>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { marketplaceAnswer, marketplaceContext } from "./marketplace-contract.ts";
 import { feedbackKinds, preferredConditions } from "../workflow/part-adapt.ts";
 
 export const tasks = ["understand", "identify", "catalogue", "compatibility", "alternatives", "clarify", "offers", "estimate"] as const;
@@ -21,7 +22,7 @@ export const estimateInput = z.object({ currency: z.enum(["UGX", "USD", "KES"]),
 
 const conversation = z.object({ topic: z.literal("keyboard-fault"), keyboard: z.enum(["external", "built-in"]).optional() }).strict();
 export const assistantInput = z.object({
-  conversation: conversation.optional(),
+  conversation: conversation.optional(), marketplaceContext: marketplaceContext.optional(), sharePublicMarketplaceQuestion: z.boolean().optional(),
   message: z.string().trim().min(1).max(640), task: taskSchema.optional(), modelId: id.optional(), partId: id.optional(),
   privatePartId: recordId.optional(), category: categorySchema.optional(), configuration: observation.optional(),
   requestId: recordId.optional(), estimate: estimateInput.optional(), ranking: ranking.optional(),
@@ -64,6 +65,7 @@ const action = z.object({ kind: z.enum(["repair-workspace", "catalogue", "privat
 export const assistantOutput = z.object({
   mode: z.enum(["local", "model-guidance"]), task: taskSchema, usedTools: z.array(taskSchema).max(4), label: z.string(), summary: z.string(),
   guidance: z.string().optional(), conversation: conversation.optional(), followUp: z.string().max(240).optional(),
+  marketplace: marketplaceAnswer.optional(), marketplaceMode: z.enum(["local", "controlled", "gemini"]).optional(),
   intent: intentOutput.optional(), identification: identificationOutput.optional(), discovery: discoveryOutput.optional(),
   compatibility: compatibilityOutput.optional(), clarification: clarificationOutput.optional(), alternatives: alternativesOutput.optional(),
   offers: offersOutput.optional(), estimate: estimateOutput.optional(), actions: z.array(action).max(5),

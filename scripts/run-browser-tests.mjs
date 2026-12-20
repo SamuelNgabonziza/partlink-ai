@@ -31,6 +31,7 @@ const server = spawn(process.execPath, [
     ...serverEnv,
     NEXT_TELEMETRY_DISABLED: "1",
     PARTLINK_LOCAL_ASSISTANT_FIXTURES: authStub && process.env.PARTLINK_BROWSER_CUSTOMER_DATA !== "1" ? "1" : "",
+    PARTLINK_LOCAL_MARKETPLACE_MODEL: authStub && process.env.PARTLINK_BROWSER_MARKETPLACE_MODEL === "1" ? "1" : "",
     NEXT_PUBLIC_SUPABASE_URL: authStub ? "http://127.0.0.1:" + authStub.address().port : process.env.NEXT_PUBLIC_SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: authStub ? "sb_publishable_synthetic-test" : process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     PARTLINK_AUTH_ORIGIN: "http://127.0.0.1:" + port,

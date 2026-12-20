@@ -4,8 +4,12 @@ import { assistantInput, assistantOutput } from "../../../assistant/contracts";
 import { clientKey, containsSensitiveText, EndpointError, expectedOrigin, makeAssistantLimiter, readAssistantBody, within } from "../../../assistant/endpoint";
 import { createAssistantEngine } from "../../../assistant/engine";
 import { configuredGuidanceAdapter } from "../../../assistant/gemini";
+import { configuredMarketplaceModel } from "../../../assistant/gemini-marketplace";
+import { guideMarketplace } from "../../../assistant/marketplace-guide";
+import { isMarketplaceQuestion } from "../../../assistant/marketplace-service";
+import { findMarketplaceOffers } from "../../../database/marketplace";
 import { verifyAssistantAccount } from "../../../assistant/server-access";
-import { assistantTrainingFixturesEnabled } from "../../../assistant/training";
+import { assistantLoopbackFixtureOrigin, assistantTrainingFixturesEnabled } from "../../../assistant/training";
 import { authConfig } from "../../../auth/config";
 import { readReviewedContext } from "../../../database/reverse-sourcing";
 import { uuid } from "../../../sync/contracts";
@@ -16,6 +20,12 @@ const adapter = configuredGuidanceAdapter({
   get GEMINI_API_KEY() { return process.env.GEMINI_API_KEY; },
 });
 const engine = createAssistantEngine(adapter ? { adapter } : undefined);
+const fixtureOrigin = process.env.PARTLINK_LOCAL_MARKETPLACE_MODEL === "1" ? assistantLoopbackFixtureOrigin() : undefined;
+const marketplaceModel = fixtureOrigin
+  ? configuredMarketplaceModel({ PARTLINK_MARKETPLACE_GEMINI: "free-approved", GEMINI_API_KEY: "controlled-fixture" },
+    (_url, init) => fetch(fixtureOrigin + "/partlink-test/marketplace-model", init), "controlled")
+  : configuredMarketplaceModel({ PARTLINK_MARKETPLACE_GEMINI: process.env.PARTLINK_MARKETPLACE_GEMINI,
+    get GEMINI_API_KEY() { return process.env.GEMINI_API_KEY; } });
 const limited = makeAssistantLimiter();
 const headers = { "Cache-Control": "private, no-store", Vary: "Cookie, X-PartLink-Account", "X-Content-Type-Options": "nosniff" };
 function reply(payload: unknown, status = 200, retry?: number) {
@@ -34,7 +44,7 @@ export async function POST(request: Request) {
   const deadline = AbortSignal.any([request.signal, AbortSignal.timeout(6500)]);
   try {
     const incoming = assistantInput.safeParse(await readAssistantBody(request, deadline));
-    if (!incoming.success || [incoming.data.message, ...Object.values(incoming.data.configuration ?? {})].some(containsSensitiveText)) {
+    if (!incoming.success || [incoming.data.message, ...Object.values(incoming.data.configuration ?? {}), ...Object.values(incoming.data.marketplaceContext ?? {})].some(value => typeof value === "string" && containsSensitiveText(value))) {
       return reply({ error: "Check the repair fields. Leave out email addresses, serial numbers, and credentials." }, 422);
     }
     const account = accountId ? await within(verifyAssistantAccount(accountId, deadline), deadline) : null;
@@ -45,7 +55,9 @@ export async function POST(request: Request) {
     const config = authConfig();
     const training = assistantTrainingFixturesEnabled();
     let reviewed: ReturnType<typeof readReviewedContext> | undefined;
-    const result = await within(engine.guide(data, { signal: deadline, ...(account ? { account } : {}), reviewedOnly: !training,
+    const marketplace = !data.task && !data.estimate && !data.requestId && !data.privatePartId && isMarketplaceQuestion(data.message, data.marketplaceContext);
+    const result = await within(marketplace ? guideMarketplace(data, findMarketplaceOffers, deadline, marketplaceModel)
+      : engine.guide(data, { signal: deadline, ...(account ? { account } : {}), reviewedOnly: !training,
       ...(config && !training ? { reviewed: (signal: AbortSignal) => reviewed ??= readReviewedContext(config.url, { training: false }, signal) } : {}),
     }), deadline);
     const validated = assistantOutput.safeParse(result);

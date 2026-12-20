@@ -68,6 +68,24 @@ export async function startAuthStub() {
       const chunks = [];
       for await (const chunk of request) chunks.push(chunk);
       const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
+      if (url.pathname === "/partlink-test/marketplace-model" && process.env.PARTLINK_BROWSER_MARKETPLACE_MODEL === "1") {
+        if (method !== "POST" || request.headers["x-goog-api-key"] !== "controlled-fixture") return error(403, "fixture_only");
+        const turn = JSON.parse(body.contents[0].parts[0].text);
+        if (turn.question.includes("provider unavailable")) return error(503, "synthetic_provider_outage");
+        let parts;
+        if (body.toolConfig.functionCallingConfig.mode === "ANY") {
+          const q = /LOCAL-MKT-12C/i.test(turn.question) ? "LOCAL-MKT-12C" : turn.previousPublicFilters?.q;
+          parts = [{ functionCall: { name: "search_marketplace", args: q ? { q } : {}, id: "fixture-call" },
+            thoughtSignature: "controlled-fixture-signature" }];
+        } else {
+          const prior = body.contents[1].parts[0];
+          const reply = body.contents[2].parts[0].functionResponse;
+          if (prior.thoughtSignature !== "controlled-fixture-signature" || reply.id !== "fixture-call") return error(422, "continuation_missing");
+          const first = reply.response.offers[0];
+          parts = [{ text: JSON.stringify({ highlights: first ? [{ index: 0, reason: first.inStock ? "reported-in-stock" : "within-budget" }] : [], next: "none" }) }];
+        }
+        return json(200, { candidates: [{ finishReason: "STOP", content: { role: "model", parts } }] });
+      }
       const token = request.headers.authorization?.replace(/^Bearer /, "");
       const active = sessions.get(token);
       const user = active && !active.revoked && !active.requiresRefresh ? active.user : undefined;

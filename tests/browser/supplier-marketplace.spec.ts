@@ -65,6 +65,34 @@ test("a verified supplier publishes a reviewed offer, a technician can draft a r
     await supplierLink.click();
     await expect(market.getByRole("heading", { name: "Synthetic Marketplace Business" })).toBeVisible();
 
+    const marketAssistantEnabled = process.env.PARTLINK_BROWSER_MARKETPLACE_MODEL === "1";
+    const assistant = marketAssistantEnabled ? await guest.newPage() : null;
+    async function browse(message: string) {
+      if (!assistant) throw new Error("Enable the controlled marketplace provider");
+      const reply = assistant.waitForResponse(response => response.url().endsWith("/api/assistant") && response.request().method() === "POST");
+      await assistant.getByLabel("Repair problem or part number").fill(message);
+      await assistant.getByRole("button", { name: "Get guidance" }).click();
+      expect((await reply).ok()).toBe(true);
+    }
+    if (assistant) {
+      await assistant.goto("/assistant");
+      await assistant.getByRole("checkbox", { name: /Use Gemini for this public marketplace/ }).check();
+      await browse("Find me LOCAL-MKT-12C on the marketplace.");
+      await expect(assistant.getByText("Controlled model test", { exact: true })).toBeVisible();
+      const card = assistant.getByRole("link", { name: "Synthetic market keyboard" });
+      await expect(card).toHaveAttribute("href", offerPath);
+      await expect(assistant.getByRole("link", { name: "Synthetic Marketplace Business" })).toHaveAttribute("href", supplierPath!);
+      await expect(assistant.getByText("Supplier reports it is in stock", { exact: true })).toBeVisible();
+      await expect(assistant.getByText(/private annotations|marketplace-private|7 units|Private service area/i)).toHaveCount(0);
+      await assistant.screenshot({ path: test.info().outputPath("controlled-marketplace-conversation.png"), fullPage: true });
+      await browse("What about under KES 100?");
+      await expect(assistant.getByText(/No published offers match this search within KES/)).toBeVisible();
+      await expect(card).toHaveCount(0);
+      await browse("Under KES 130, with the provider unavailable");
+      await expect(assistant.getByText("Local guidance", { exact: true })).toBeVisible();
+      await expect(card).toHaveAttribute("href", offerPath);
+    }
+
     const technician = await buyer.newPage();
     await signIn(technician, "technician");
     await technician.goto(offerPath);
@@ -90,5 +118,10 @@ test("a verified supplier publishes a reviewed offer, a technician can draft a r
     }
     await market.goto("/supplier-offers");
     await expect(market.getByText(/No (?:published offers match your search|supplier offers are published yet)/)).toBeVisible();
+    if (assistant) {
+      await browse("Find me LOCAL-MKT-12C on the marketplace.");
+      await expect(assistant.getByRole("region", { name: "Marketplace search" }).getByText(/No published offers match this search/)).toBeVisible();
+      await expect(assistant.getByRole("link", { name: "Synthetic market keyboard" })).toHaveCount(0);
+    }
   } finally { await Promise.all([guest.close(), buyer.close()]); }
 });

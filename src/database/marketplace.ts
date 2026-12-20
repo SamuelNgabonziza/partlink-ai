@@ -23,8 +23,9 @@ function marketplaceClient() {
   });
 }
 
-export async function findMarketplaceOffers(query: Json) {
-  const { data, error } = await marketplaceClient().rpc("find_marketplace_offers", { p_filters: query });
+export async function findMarketplaceOffers(query: Json, signal?: AbortSignal) {
+  const read = marketplaceClient().rpc("find_marketplace_offers", { p_filters: query });
+  const { data, error } = await (signal ? read.abortSignal(signal) : read);
   if (error || !Array.isArray(data)) throw new Error("Marketplace search unavailable.");
   return data as MarketplaceResult[];
 }

@@ -8,6 +8,7 @@ import { readBrowserRanking } from "./use-part-adapt";
 import { formatMoney } from "../workflow/quotation";
 import type { Currency } from "../workflow/quotation";
 import { Feedback, Panel } from "./ui";
+import { AssistantMarketplaceResults } from "./assistant-marketplace-results";
 
 const stages: { task: Task; label: string }[] = [
   { task: "identify", label: "Identify device" }, { task: "catalogue", label: "Find parts" },
@@ -18,12 +19,14 @@ const pretty = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).re
 const example = "I can’t click with the touchpad on my Arcfield A14";
 
 type Selection = Pick<AssistantInput, "modelId" | "partId" | "privatePartId" | "configuration" | "requestId" | "category">;
-export function RepairAssistant({ owner, training }: { owner: string | undefined; training: boolean }) {
+export function RepairAssistant({ owner, training, modelConsentAvailable }: { owner: string | undefined; training: boolean; modelConsentAvailable: boolean }) {
   const [message, setMessage] = useState("");
   const [selection, setSelection] = useState<Selection>({});
   const [contextLabel, setContextLabel] = useState("");
   const [recent, setRecent] = useState<{ question: string; summary: string }[]>([]);
   const conversation = useRef<AssistantInput["conversation"]>(undefined);
+  const marketplaceContext = useRef<AssistantInput["marketplaceContext"]>(undefined);
+  const [publicConsent, setPublicConsent] = useState(false);
   const [result, setResult] = useState<AssistantResult>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -62,7 +65,9 @@ export function RepairAssistant({ owner, training }: { owner: string | undefined
       const ranking = preferences?.enabled ? { ...preferences, enabled: true as const } : undefined;
       const response = await fetch("/api/assistant", { method: "POST", signal: controller.signal,
         headers: { "Content-Type": "application/json", ...(owner ? { "X-PartLink-Account": owner } : {}) },
-        body: JSON.stringify({ ...next, message: text, task, estimate, ranking, conversation: conversation.current } satisfies AssistantInput) });
+        body: JSON.stringify({ ...next, message: text, task, estimate, ranking, conversation: conversation.current,
+          marketplaceContext: task ? undefined : marketplaceContext.current, sharePublicMarketplaceQuestion: publicConsent || undefined,
+        } satisfies AssistantInput) });
       const body = await response.json() as { result?: AssistantResult; error?: string };
       if (controller.signal.aborted) return;
       if (!response.ok || !body.result) throw new Error(body.error || "The assistant could not complete this step.");
@@ -70,6 +75,7 @@ export function RepairAssistant({ owner, training }: { owner: string | undefined
       setSelection(next);
       const reply = body.result;
       conversation.current = reply.conversation ?? conversation.current;
+      if (!task) marketplaceContext.current = reply.marketplace?.filters;
       if (!task) setRecent(previous => [...previous, { question: text, summary: reply.followUp ? reply.summary + " " + reply.followUp : reply.summary }].slice(-4));
     } catch (issue) {
       if (!controller.signal.aborted) setError(issue instanceof Error ? issue.message : "The assistant is temporarily unavailable.");
@@ -91,14 +97,14 @@ export function RepairAssistant({ owner, training }: { owner: string | undefined
 
   function clear() {
     active.current?.abort();
-    setPending(false); setSelection({}); setContextLabel(""); setMessage(""); setResult(undefined); setError(""); setRecent([]); conversation.current = undefined;
+    setPending(false); setSelection({}); setContextLabel(""); setMessage(""); setResult(undefined); setError(""); setRecent([]); conversation.current = undefined; marketplaceContext.current = undefined; setPublicConsent(false);
   }
 
   const assessment = result?.compatibility;
   const question = result?.clarification?.question;
   return <div className="stack repair-assistant">
     <header className="assistant-heading premium-section-heading">
-      <div><h1>Repair assistant</h1><p>Describe a problem and work through identification, fit, sourcing, and costs.</p></div>
+      <div><h1>Repair assistant</h1><p>Ask about a repair, a replacement part, or published marketplace offers.</p></div>
       <Link className="button secondary" href={owner ? "/account/workspace" : "/guest"} prefetch={false}>Open workspace <ArrowRight size={16} aria-hidden /></Link>
     </header>
     <Panel title="How can we help with your repair?" icon={Compass} className="assistant-input">
@@ -109,8 +115,10 @@ export function RepairAssistant({ owner, training }: { owner: string | undefined
         </details>}
         <label htmlFor="repair-question">Repair problem or part number</label>
         <textarea id="repair-question" name="repair-question" value={message} onChange={event => setMessage(event.target.value)} required maxLength={640}
-          placeholder="Enter a device model, part number, or symptom" rows={3} aria-describedby="assistant-privacy" />
+          placeholder="Ask about a repair, part, or marketplace offer" rows={3} aria-describedby="assistant-privacy" />
         <p className="hint" id="assistant-privacy">Leave out serial numbers, contact details, and passwords. The conversation is kept in this tab.</p>
+        {modelConsentAvailable && <label className="check"><input type="checkbox" checked={publicConsent}
+          onChange={event => setPublicConsent(event.target.checked)} />Use Gemini for this public marketplace conversation. Google receives the marketplace question and public filters. Keep private information out of the question.</label>}
         <div className="actions">
           <button type="submit" className="button primary" disabled={pending}><Search size={17} aria-hidden />{pending ? "Checking…" : "Get guidance"}</button>
           {training && <button type="button" className="button quiet" disabled={pending} onClick={() => { setContextLabel(""); setMessage(example); void ask(undefined, {}, undefined, example); }}>Try a synthetic example</button>}
@@ -126,11 +134,12 @@ export function RepairAssistant({ owner, training }: { owner: string | undefined
     {result && <>
       <Panel title={result.label} className="assistant-result" icon={Compass}>
         <div className="stack" aria-live="polite">
-          <div className="actions"><span className="assistant-badge">{result.mode === "local" ? "Local guidance" : "Model-assisted guidance"}</span>
+          <div className="actions"><span className="assistant-badge">{result.marketplaceMode === "controlled" ? "Controlled model test" : result.marketplaceMode === "gemini" ? "Gemini-assisted marketplace" : result.mode === "local" ? "Local guidance" : "Model-assisted guidance"}</span>
             {contextLabel && <span className="assistant-context">Selection · {contextLabel}</span>}</div>
           <p>{result.summary}</p>
           {result.followUp && <p><strong>{result.followUp}</strong>{" "}<a href="#repair-question" onClick={() => document.getElementById("repair-question")?.focus()}>Reply</a></p>}
           {result.guidance && <p className="hint">{result.guidance}</p>}
+          {result.marketplace && <AssistantMarketplaceResults result={result.marketplace} />}
           {result.identification && <div className="assistant-grid">
             {result.identification.models.map(row => <div className="assistant-card" key={row.id}><strong>{row.label}</strong><p>{row.detail}</p>
               <button className="button secondary" disabled={pending} onClick={() => selectDevice(row.id, row.label)}>Confirm {row.label}</button></div>)}

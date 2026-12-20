@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { founderPreview } from "./founder-preview.mjs";
 import { accountProfile, serverAuth, verifiedUser } from "./server";
 import { googleCallbackPath, googleSignInEnabled } from "./config";
 import {
@@ -29,6 +30,11 @@ export async function signIn(_state: FormState, form: FormData): Promise<FormSta
     if (error || !data.session) {
       if (error && connectionError(error)) return unavailable;
       return { error: "We couldn’t sign you in. Check your details or verify your email." };
+    }
+    const preview = founderPreview(process.env);
+    if (preview && data.user?.id !== preview.owner) {
+      await auth.client.auth.signOut({ scope: "local" });
+      return { error: "This evaluation is limited to the designated founder account." };
     }
     // Rotate a short-lived session while the action can still send its cookies to the browser.
     const { data: current, error: sessionError } = await auth.client.auth.getSession();

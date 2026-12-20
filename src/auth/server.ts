@@ -8,6 +8,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Database } from "../database/database.generated";
 import { authConfig, googleCallbackPath, sessionCookieName, sessionCookieOptions } from "./config";
+import { founderPreview, previewSupabaseRequest } from "./founder-preview.mjs";
 import { workspaceIdentity } from "./workspace-identity";
 
 const recoveryCookie = "partlink-recovery";
@@ -17,10 +18,21 @@ export async function serverAuth(mutable = false) {
   const config = authConfig();
   if (!config) return;
   const jar = await cookies();
+  const preview = founderPreview(process.env);
   const options = sessionCookieOptions(config.origin);
   const client = createServerClient<Database>(config.url, config.key, {
     cookieOptions: { name: sessionCookieName, ...options },
-    global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }) },
+    global: { fetch: (input, init) => {
+      if (preview) {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+        if (url.origin !== config.url || !previewSupabaseRequest(url.pathname, method, url.searchParams.get("grant_type"))) {
+          return Promise.resolve(new Response(JSON.stringify({ code: "42501", message: "Founder Preview is read-only." }),
+            { status: 403, headers: { "Content-Type": "application/json" } }));
+        }
+      }
+      return fetch(input, { ...init, cache: "no-store" });
+    } },
     cookies: {
       getAll: () => jar.getAll(),
       setAll(values) {
@@ -74,7 +86,9 @@ export async function verifiedUser(auth: NonNullable<Awaited<ReturnType<typeof s
   if (!auth.hasSession) return { user: null, unavailable: false };
   try {
     const { data, error } = await auth.client.auth.getUser();
-    return { user: data.user, unavailable: Boolean(error && (!error.status || error.status >= 500)) };
+    const preview = founderPreview(process.env);
+    const user = preview && data.user?.id !== preview.owner ? null : data.user;
+    return { user, unavailable: Boolean(error && (!error.status || error.status >= 500)) };
   } catch {
     return { user: null, unavailable: true };
   }

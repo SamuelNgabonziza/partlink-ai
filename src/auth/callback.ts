@@ -3,6 +3,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { googleSignInEnabled } from "./config";
 import { linkToken } from "./input";
+import { founderPreview } from "./founder-preview.mjs";
 import { serverAuth } from "./server";
 
 export async function finishAuthCallback(request: Request, provider: "email" | "google") {
@@ -17,7 +18,10 @@ export async function finishAuthCallback(request: Request, provider: "email" | "
   let destination = invalid;
   try {
     const { data, error } = await auth.client.auth.exchangeCodeForSession(code, flowId ? { flowId } : undefined);
-    if (!error && data.session) {
+    const preview = founderPreview(process.env);
+    if (!error && data.session && preview && data.user?.id !== preview.owner) {
+      await auth.client.auth.signOut({ scope: "local" });
+    } else if (!error && data.session) {
       auth.markSession();
       if (!google && "redirectType" in data && data.redirectType === "recovery") {
         await auth.markRecovery(data.session.access_token);

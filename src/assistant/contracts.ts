@@ -19,7 +19,9 @@ export const estimateInput = z.object({ currency: z.enum(["UGX", "USD", "KES"]),
   unitCost: z.string().max(18), transport: z.string().max(18), additional: z.string().max(18).optional(),
   labourCost: z.string().max(18).optional(), labourCharge: z.string().max(18).optional(), partsCharge: z.string().max(18).optional() }).strict();
 
+const conversation = z.object({ topic: z.literal("keyboard-fault"), keyboard: z.enum(["external", "built-in"]).optional() }).strict();
 export const assistantInput = z.object({
+  conversation: conversation.optional(),
   message: z.string().trim().min(1).max(640), task: taskSchema.optional(), modelId: id.optional(), partId: id.optional(),
   privatePartId: recordId.optional(), category: categorySchema.optional(), configuration: observation.optional(),
   requestId: recordId.optional(), estimate: estimateInput.optional(), ranking: ranking.optional(),
@@ -35,7 +37,7 @@ export const identificationOutput = z.object({ category: categorySchema.nullable
 
 export const discoveryOutput = z.object({ rows: z.array(z.object({ label: z.string(), model: z.string(),
   partId: id.optional(), modelId: id.optional(), privatePartId: recordId.optional(),
-  source: z.enum(["synthetic", "private"]), personalization: z.string().optional() }).strict()).max(12), privateAvailable: z.boolean() }).strict();
+  source: z.enum(["synthetic", "private", "reviewed"]), personalization: z.string().optional() }).strict()).max(12), privateAvailable: z.boolean() }).strict();
 
 const verdict = z.enum(["documented-compatible", "conditional-compatibility", "documented-mismatch",
   "insufficient-information", "conflicting-evidence", "unsupported-device"]);
@@ -61,7 +63,7 @@ const action = z.object({ kind: z.enum(["repair-workspace", "catalogue", "privat
   label: z.string(), href: z.string().regex(/^\/(?!\/)/).max(1200), confirmation: z.boolean() }).strict();
 export const assistantOutput = z.object({
   mode: z.enum(["local", "model-guidance"]), task: taskSchema, usedTools: z.array(taskSchema).max(4), label: z.string(), summary: z.string(),
-  guidance: z.string().optional(),
+  guidance: z.string().optional(), conversation: conversation.optional(), followUp: z.string().max(240).optional(),
   intent: intentOutput.optional(), identification: identificationOutput.optional(), discovery: discoveryOutput.optional(),
   compatibility: compatibilityOutput.optional(), clarification: clarificationOutput.optional(), alternatives: alternativesOutput.optional(),
   offers: offersOutput.optional(), estimate: estimateOutput.optional(), actions: z.array(action).max(5),

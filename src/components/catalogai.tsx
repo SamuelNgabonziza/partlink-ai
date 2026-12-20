@@ -23,7 +23,7 @@ const sample = "Brand,Device,MPN,Component Type,Connector,Price,Currency,Stock,R
   "Arcfield,Arcfield A14,AX-T14-299,Touchpad,wide,73000,UGX,Backorder,Demo row 2\n" +
   "Wattle Works,Cloudleaf 15,WW-TP-15,Touchpad,slim,62000,UGX,In stock,Invented vendor list row 3";
 
-export function CatalogAI({ owner }: { owner: string }) {
+export function CatalogAI({ owner, training }: { owner: string; training: boolean }) {
   const [input, setInput] = useState("");
   const [header, setHeader] = useState(true);
   const [delimiter, setDelimiter] = useState("auto");
@@ -175,10 +175,10 @@ export function CatalogAI({ owner }: { owner: string }) {
           </select></label>
         </div>
         <div className="actions"><button className="button primary" disabled={saving || !input.trim()}>Preview extraction</button>
-          <button className="button secondary" type="button" onClick={() => {
+          {training && <button className="button secondary" type="button" onClick={() => {
             setInput(sample); setHeader(true); setDelimiter(","); setSource("PartLink synthetic sample"); setPermission("synthetic");
             setAuthorized(false); extract(sample, true, ",");
-          }}>Try a synthetic list</button></div>
+          }}>Try a synthetic list</button>}</div>
       </form>
     </Panel>
     {grid && <Panel title="2. Review columns and records" description="Suggestions come from column names and examples in the list. Changing a mapping resets row confirmations.">
@@ -271,7 +271,7 @@ export function CatalogAI({ owner }: { owner: string }) {
         <label>Source name or document reference<input value={source} required maxLength={160} onChange={event => setSource(event.target.value)} /></label>
         <label>Data use permission<select required value={permission} onChange={event => {
           setPermission(event.target.value as ImportRights | ""); setAuthorized(false);
-        }}><option value="">Select permission</option>{rights.map(item => <option key={item} value={item}>{rightsLabels[item]}</option>)}</select></label>
+        }}><option value="">Select permission</option>{rights.filter(item => training || item !== "synthetic").map(item => <option key={item} value={item}>{rightsLabels[item]}</option>)}</select></label>
         <label className="check"><input type="checkbox" checked={authorized} onChange={event => setAuthorized(event.target.checked)} />
           I have permission to store and use these records privately.</label>
         {ambiguousSelection && <p className="catalogue-warning" role="status">Select only one record per manufacturer, model and part number.</p>}

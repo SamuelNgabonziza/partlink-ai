@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { guideConversation } from "./conversation.ts";
 import { assistantInput, assistantOutput, alternativesOutput, clarificationOutput, compatibilityOutput,
   discoveryOutput, estimateOutput, identificationOutput, intentOutput, offersOutput } from "./contracts.ts";
 import type { AssistantInput, AssistantResult, Task } from "./contracts.ts";
@@ -63,6 +64,8 @@ export function createAssistantEngine({ adapter }: { adapter?: GuidanceAdapter }
 
   async function guide(request: z.input<typeof assistantInput>, scope: AssistantSession = { signal: AbortSignal.timeout(6500) }) {
     const input = assistantInput.parse(request);
+    const conversation = guideConversation(input, Boolean(scope.account));
+    if (conversation) return assistantOutput.parse({ mode: "local", task: "understand", usedTools: ["understand"], ...conversation });
     const scopeInput = { ...input, privatePartId: scope.account ? input.privatePartId : undefined, requestId: scope.account ? input.requestId : undefined };
     const { message, modelId, ranking, partId, privatePartId, requestId, estimate } = scopeInput;
     const intent = await tools.understand.run({ message, modelId, ranking, partId, privatePartId, requestId, estimate }, scope);
@@ -78,6 +81,7 @@ export function createAssistantEngine({ adapter }: { adapter?: GuidanceAdapter }
       case "identify":
         result.identification = await tools.identify.run({ message, ranking }, scope);
         if (result.identification.models.length || result.identification.parts.length) result.summary = "Confirm the printed identifier before checking a replacement.";
+        else if (scope.reviewedOnly) result.summary = "No reviewed model or part matched that description. Check the printed identifier or ask a supplier using the exact model. Compatibility remains unconfirmed.";
         else if (intent.category) result.summary = `This may be a ${intent.category} issue. Add the model from the device label to narrow the search.`;
         break;
       case "catalogue":
@@ -116,6 +120,11 @@ export function createAssistantEngine({ adapter }: { adapter?: GuidanceAdapter }
         result.summary = computed ? "This is a provisional estimate based on the displayed inputs." : "Enter costs or select a current accepted offer to calculate an estimate.";
         break;
       }
+    }
+    if (result.compatibility?.provenance === "reviewed" && !privatePartId && result.compatibility.part &&
+        result.compatibility.verdict === "documented-compatible") {
+      result.actions.unshift({ kind: "sourcing", label: "Find published offers for this part",
+        href: "/supplier-offers?" + new URLSearchParams({ part: result.compatibility.part }), confirmation: false });
     }
     if (privatePartId && result.compatibility?.part) result.actions.unshift({ kind: "private-part", label: "Review this private part in PartGraph",
       href: "/account/catalogue/" + encodeURIComponent(privatePartId), confirmation: false });

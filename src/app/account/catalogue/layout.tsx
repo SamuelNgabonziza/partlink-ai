@@ -19,6 +19,7 @@ export default async function CatalogueLayout({ children }: { children: ReactNod
     </header>
     <main className="content catalogue-content" id="catalogue-content" tabIndex={-1}>
       <VerifiedSessionNotice owner={user.id} />
+      <Link href="/account/workspace" prefetch={false}>Back to repair workspace</Link>
       <CataloguePrivacy key={user.id} owner={user.id}>{children}</CataloguePrivacy>
     </main>
   </>;

@@ -24,6 +24,8 @@ export async function MarketplaceSearch({ params, path, supplier }: {
 }) {
   const filter = marketplaceSearch(params);
   const { form, issue, page } = filter;
+  const advanced = Object.entries(form).some(([key, value]) => key !== "q" && value && !(key === "sort" && value === "relevant"));
+  const filtered = Boolean(form.q || advanced);
   const data = issue ? [] : await findMarketplaceOffers(filter.query).catch(() => null);
   return <AuthShell wide title={supplier?.supplier_name ?? "Supplier marketplace"}
     description={supplier ? "Verified supplier · " + supplier.locality + ", " + supplier.country_code :
@@ -32,8 +34,15 @@ export async function MarketplaceSearch({ params, path, supplier }: {
       {supplier && <Link href={marketplacePath} prefetch={false}>All suppliers and offers</Link>}
       <Panel title="Find parts" icon={Search}>
         <form action={path} method="get" className="marketplace-filter" key={filter.url(path, page)}>
-          {Object.entries(marketplaceText).map(([name, label]) => <label key={name} className={name === "q" ? "marketplace-all" : undefined}>
-            {label}<input type={name === "q" ? "search" : "text"} name={name} defaultValue={form[name as keyof typeof marketplaceText]}
+          <label className="marketplace-all">Search parts<input type="search" name="q" defaultValue={form.q} maxLength={120}
+            placeholder="Model, part name or part number" /></label>
+          <div className="actions marketplace-all"><button className="button primary">Search offers</button>
+            {filtered && <Link href={path} prefetch={false}>Clear filters</Link>}</div>
+          <details className="disclosure marketplace-all" open={advanced || Boolean(issue)}>
+            <summary>More filters</summary>
+            <div className="marketplace-filter">
+          {Object.entries(marketplaceText).filter(([name]) => name !== "q").map(([name, label]) => <label key={name}>
+            {label}<input type="text" name={name} defaultValue={form[name as keyof typeof marketplaceText]}
               maxLength={name === "part" ? 160 : 120} />
           </label>)}
           <Select label="Currency" name="currency" value={form.currency}
@@ -46,10 +55,13 @@ export async function MarketplaceSearch({ params, path, supplier }: {
           {(form.alternatives || (form.manufacturer && form.model && form.category && form.part)) &&
             <label className="check marketplace-all"><input name="alternatives" type="checkbox" value="1" defaultChecked={Boolean(form.alternatives)} />
               Include potential alternatives for this manufacturer, model and category</label>}
-          <div className="actions marketplace-all"><button className="button primary">Search offers</button>
-            <Link href={path} prefetch={false}>Clear filters</Link></div>
+              <div className="marketplace-all">
+                <p className="hint">Choose one currency to filter or sort by price.</p>
+                <button className="button secondary">Apply filters</button>
+              </div>
+            </div>
+          </details>
         </form>
-        <p className="hint">Price filters and price sorting require a single currency. All marketplace sellers are currently verified.</p>
         {issue && <Feedback error>{issue}</Feedback>}
       </Panel>
       <Panel title="Published offers" icon={Package}>
@@ -62,8 +74,10 @@ export async function MarketplaceSearch({ params, path, supplier }: {
             <p>{conditions[offer.condition as keyof typeof conditions]} · {availabilityLabels[offer.availability as keyof typeof availabilityLabels]} (supplier-reported)</p>
             <p className="market-price">{isCurrency(offer.currency) && formatMoney(offer.price_minor, offer.currency)}</p>
             <p className="hint">{offer.supplier_declares_fit ? "Supplier-declared fit · Independent fit unconfirmed" : "Compatibility unconfirmed"}</p>
-          </li>)}</ul> : <p>{page === 1 ? "There are no public offers to display. Try a broader search or clear your filters." : "There are no offers on this page."}</p>
+          </li>)}</ul> : <p>{page > 1 ? "There are no offers on this page." : filtered ? "No published offers match your search. Try an exact part number or broaden the search." : "No supplier offers are published yet. You can still identify a device or check a part in the repair assistant."}</p>
           : <Feedback error>Published offers could not be loaded. Refresh to try again.</Feedback>)}
+        {!issue && data?.length === 0 && page === 1 && !filtered &&
+          <Link href="/assistant" prefetch={false}>Get repair guidance</Link>}
         {!issue && data && (page > 1 || data.length > 20) && <nav className="actions" aria-label="Marketplace pages">
           {page > 1 && <Link href={filter.url(path, page - 1)} prefetch={false}>Previous page</Link>}
           <span>Page {page}</span>

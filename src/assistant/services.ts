@@ -22,7 +22,7 @@ export type AccountReads = {
   request(id: string, signal: AbortSignal): Promise<{ request: ComponentRequest; offers: SupplierReply[]; reviewed?: Reviewed | undefined } | null>;
   reviewed(signal: AbortSignal): Promise<Reviewed | undefined>;
 };
-export type AssistantSession = { signal: AbortSignal; account?: AccountReads };
+export type AssistantSession = { signal: AbortSignal; account?: AccountReads; reviewedOnly?: boolean; reviewed?: AccountReads["reviewed"] };
 
 const demo = { catalogue, date: demoEvidenceDate };
 const engines = new WeakMap<Catalogue, { date: string; engine: ReturnType<typeof createPartGraph> }>();
@@ -34,12 +34,15 @@ function graphFor(review: Reviewed) {
   return engine;
 }
 
-function identify(input: AssistantInput) {
-  return identifyCandidates(catalogue, input.message, { ranking: readRanking(catalogue, input.ranking) });
+async function source(session: AssistantSession) {
+  return session.reviewedOnly ? await (session.reviewed ?? session.account?.reviewed)?.(session.signal) : demo;
 }
 
-export function understandRepair(input: AssistantInput) {
-  const found = identify(input);
+function identify(input: AssistantInput, review: Reviewed | undefined) {
+  return review ? identifyCandidates(review.catalogue, input.message, { ranking: readRanking(review.catalogue, input.ranking) }) : undefined;
+}
+
+export async function understandRepair(input: AssistantInput, session: AssistantSession) {
   const text = input.message.toLowerCase();
   const hasContext = Boolean(input.modelId || input.privatePartId);
   let task: Task = "identify";
@@ -49,11 +52,13 @@ export function understandRepair(input: AssistantInput) {
   else if (hasContext && /\b(clarif\w*|what should i check|which detail)\b/.test(text)) task = "clarify";
   else if (hasContext && /\b(fit|compatib\w*|work with|works with)\b/.test(text)) task = "compatibility";
   else if (/\b(catalogue|catalog|find (?:a |the |my )?(?:part|replacement)|look up a part)\b/.test(text)) task = "catalogue";
-  return { task, category: found.category, inferred: found.inferredCategory !== null, hasIdentifier: found.models.length > 0 || found.parts.length > 0 };
+  const found = session.reviewedOnly ? undefined : identify(input, await source(session));
+  return { task, category: found?.category ?? null, inferred: Boolean(found?.inferredCategory), hasIdentifier: Boolean(found && (found.models.length || found.parts.length)) };
 }
 
-export function identifyDevice(input: AssistantInput) {
-  const found = identify(input);
+export async function identifyDevice(input: AssistantInput, session: AssistantSession) {
+  const found = identify(input, await source(session));
+  if (!found) return { category: null, needsReview: true, models: [], parts: [] };
   return { category: found.category, needsReview: found.needsReview || found.ambiguous,
     models: found.models.slice(0, 8).map(item => ({ id: item.id, label: item.label, detail: item.learned === "correction" ? "Ranked using your confirmed correction" :
       item.learned === "confirmed" ? "Previously confirmed device" : item.learned === "preference" ? "Matches your manufacturer preference" : "Confirm the printed model" })),
@@ -61,23 +66,25 @@ export function identifyDevice(input: AssistantInput) {
 }
 
 export async function discoverCatalogue(input: AssistantInput, session: AssistantSession) {
-  const found = identify(input);
-  const model = catalogue.models.find(item => item.id === input.modelId);
-  const models = new Set(model ? [model.id] : found.models.map(item => item.id));
+  const review = await source(session);
+  const found = identify(input, review);
+  const current = review?.catalogue;
+  const model = current?.models.find(item => item.id === input.modelId);
+  const models = new Set(model ? [model.id] : found?.models.map(item => item.id) ?? []);
   const partModels = new Map<string, string>();
-  for (const assertion of catalogue.assertions) {
-    const modelId = catalogue.variants.find(variant => variant.id === assertion.variantId)?.modelId;
+  for (const assertion of current?.assertions ?? []) {
+    const modelId = current?.variants.find(variant => variant.id === assertion.variantId)?.modelId;
     if (modelId && models.has(modelId)) partModels.set(assertion.partId, modelId);
   }
-  const personal = readRanking(catalogue, input.ranking);
-  const matches = new Set(found.parts.map(part => part.id));
-  const candidates = catalogue.parts.filter(part => matches.has(part.id) || partModels.has(part.id))
+  const personal = readRanking(current ?? catalogue, input.ranking);
+  const matches = new Set(found?.parts.map(part => part.id));
+  const candidates = (current?.parts ?? []).filter(part => matches.has(part.id) || partModels.has(part.id))
     .map(part => ({ part, relevance: String(matches.has(part.id)), signal: partSignal(personal, model?.id ?? partModels.get(part.id), part.id) }));
   const ranked = candidates.some(row => row.signal.score) ? rerankTies(candidates, row => row.relevance, row => row.signal.score) : candidates;
   const publicRows = ranked.slice(0, 6)
-    .map(({ part, signal }) => ({ label: part.partNumber, model: catalogue.models.find(item => item.id === partModels.get(part.id))?.name ?? "Confirm device model",
-      partId: part.id, modelId: partModels.get(part.id), source: "synthetic" as const, personalization: signal.reason || undefined }));
-  const privateRows = session.account ? await session.account.search(input.message, session.signal) : [];
+    .map(({ part, signal }) => ({ label: part.partNumber, model: current?.models.find(item => item.id === partModels.get(part.id))?.name ?? "Confirm device model",
+      partId: part.id, modelId: partModels.get(part.id), source: session.reviewedOnly ? "reviewed" as const : "synthetic" as const, personalization: signal.reason || undefined }));
+  const privateRows = session.account ? (await session.account.search(input.message, session.signal)).filter(row => !session.reviewedOnly || row.rights !== "synthetic") : [];
   return { privateAvailable: Boolean(session.account), rows: [...privateRows.slice(0, 6).map(row => ({
     label: row.partNumber, model: row.model, privatePartId: row.id, source: "private" as const,
   })), ...publicRows] };
@@ -91,7 +98,7 @@ const empty = { verdict: "insufficient-information" as const, provenance: "unava
 async function check(input: AssistantInput, session: AssistantSession) {
   if (input.privatePartId) {
     const record = await session.account?.part(input.privatePartId, session.signal);
-    if (!record) return null;
+    if (!record || (session.reviewedOnly && record.rights === "synthetic")) return null;
     const review = record.rights === "synthetic" ? demo : await session.account?.reviewed(session.signal);
     const evidence = review && evidenceForImport(record, review.catalogue);
     if (!evidence || !review) return null;
@@ -101,14 +108,15 @@ async function check(input: AssistantInput, session: AssistantSession) {
       partId: evidence.partId, configuration: input.configuration ?? {} }, evidence.componentId);
     return { assessment, part: record.partNumber, provenance: record.rights === "synthetic" ? "synthetic" as const : "reviewed" as const };
   }
-  const part = catalogue.parts.find(item => item.id === input.partId);
-  if (!input.modelId || !part) return null;
-  const ranking = readRanking(catalogue, input.ranking);
-  return { assessment: graphFor(demo).assess({ modelId: input.modelId, partId: part.id,
+  const review = await source(session);
+  const part = review?.catalogue.parts.find(item => item.id === input.partId);
+  if (!input.modelId || !part || !review) return null;
+  const ranking = readRanking(review.catalogue, input.ranking);
+  return { assessment: graphFor(review).assess({ modelId: input.modelId, partId: part.id,
     configuration: input.configuration ?? {} }, part.componentId, [], {
     part: id => partSignal(ranking, input.modelId, id).score,
     question: id => Boolean(ranking.feedback?.some(row => row.kind === "question" && row.id === id && row.model === input.modelId)),
-  }), part: part.partNumber, provenance: "synthetic" as const };
+  }), part: part.partNumber, provenance: session.reviewedOnly ? "reviewed" as const : "synthetic" as const };
 }
 
 function references(fit: Fit["decision"], synthetic: boolean) {
@@ -152,9 +160,9 @@ export async function compareOffers(input: AssistantInput, session: AssistantSes
   const none = { requests: [], rows: [] };
   if (!session.account) return { access: "guest" as const, ...none };
   if (!input.requestId) return { access: "available" as const, ...none,
-    requests: (await session.account.requests(session.signal)).slice(0, 12).map(row => ({ id: row.id, model: row.device_model, status: row.status, training: row.training })) };
+    requests: (await session.account.requests(session.signal)).filter(row => !session.reviewedOnly || !row.training).slice(0, 12).map(row => ({ id: row.id, model: row.device_model, status: row.status, training: row.training })) };
   const result = await session.account.request(input.requestId, session.signal);
-  if (!result) return { access: "unavailable" as const, ...none };
+  if (!result || (session.reviewedOnly && result.request.training)) return { access: "unavailable" as const, ...none };
   const baseline = rankSourcingOffers(result.request, result.offers, result.reviewed);
   const rows = orderPersonalOffers(baseline.map(offerRankingContext), readRanking(catalogue, input.ranking)).slice(0, 12)
     .map(({ index, preference }) => ({ row: baseline[index]!, preference })).flatMap(({ row, preference }) => !isCurrency(row.offer.currency) ? [] : [{
@@ -175,7 +183,7 @@ export async function estimateRepair(input: AssistantInput, session: AssistantSe
   } } : null;
   if (input.requestId && !values) {
     const authorized = await session.account?.request(input.requestId, session.signal);
-    const accepted = authorized && rankSourcingOffers(authorized.request, authorized.offers, authorized.reviewed).find(row => row.canQuote);
+    const accepted = authorized && (!session.reviewedOnly || !authorized.request.training) && rankSourcingOffers(authorized.request, authorized.offers, authorized.reviewed).find(row => row.canQuote);
     if (authorized && accepted) {
       const draft = quoteFromReply(authorized.request, accepted.offer);
       model = { ...draft, quote: { ...draft.quote, partsCharge: "0" } };
@@ -195,7 +203,7 @@ export function nextActions(input: AssistantInput, session: AssistantSession, do
     actions.push({ kind: "catalogue", label: "Open CatalogAI", href: "/account/catalogue", confirmation: false });
     const part = catalogue.parts.find(item => item.id === input.partId);
     const model = catalogue.models.find(item => item.id === input.modelId);
-    if (session.account.canCreateRequest && documentedFit && model && part) {
+    if (!session.reviewedOnly && session.account.canCreateRequest && documentedFit && model && part) {
       const configuration = Object.fromEntries(model.fields.flatMap(field => {
         const value = input.configuration?.[field.id];
         return value && field.values.includes(value) ? [[field.id, value]] : [];

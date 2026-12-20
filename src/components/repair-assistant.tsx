@@ -18,11 +18,12 @@ const pretty = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).re
 const example = "I can’t click with the touchpad on my Arcfield A14";
 
 type Selection = Pick<AssistantInput, "modelId" | "partId" | "privatePartId" | "configuration" | "requestId" | "category">;
-export function RepairAssistant({ owner }: { owner: string | undefined }) {
+export function RepairAssistant({ owner, training }: { owner: string | undefined; training: boolean }) {
   const [message, setMessage] = useState("");
   const [selection, setSelection] = useState<Selection>({});
   const [contextLabel, setContextLabel] = useState("");
-  const [recent, setRecent] = useState<string[]>([]);
+  const [recent, setRecent] = useState<{ question: string; summary: string }[]>([]);
+  const conversation = useRef<AssistantInput["conversation"]>(undefined);
   const [result, setResult] = useState<AssistantResult>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -61,13 +62,15 @@ export function RepairAssistant({ owner }: { owner: string | undefined }) {
       const ranking = preferences?.enabled ? { ...preferences, enabled: true as const } : undefined;
       const response = await fetch("/api/assistant", { method: "POST", signal: controller.signal,
         headers: { "Content-Type": "application/json", ...(owner ? { "X-PartLink-Account": owner } : {}) },
-        body: JSON.stringify({ ...next, message: text, task, estimate, ranking } satisfies AssistantInput) });
+        body: JSON.stringify({ ...next, message: text, task, estimate, ranking, conversation: conversation.current } satisfies AssistantInput) });
       const body = await response.json() as { result?: AssistantResult; error?: string };
       if (controller.signal.aborted) return;
       if (!response.ok || !body.result) throw new Error(body.error || "The assistant could not complete this step.");
       setResult(body.result);
       setSelection(next);
-      setRecent(previous => [...previous, body.result!.label].slice(-4));
+      const reply = body.result;
+      conversation.current = reply.conversation ?? conversation.current;
+      if (!task) setRecent(previous => [...previous, { question: text, summary: reply.followUp ? reply.summary + " " + reply.followUp : reply.summary }].slice(-4));
     } catch (issue) {
       if (!controller.signal.aborted) setError(issue instanceof Error ? issue.message : "The assistant is temporarily unavailable.");
     } finally { if (active.current === controller) { active.current = null; setPending(false); } }
@@ -88,7 +91,7 @@ export function RepairAssistant({ owner }: { owner: string | undefined }) {
 
   function clear() {
     active.current?.abort();
-    setPending(false); setSelection({}); setContextLabel(""); setMessage(""); setResult(undefined); setError(""); setRecent([]);
+    setPending(false); setSelection({}); setContextLabel(""); setMessage(""); setResult(undefined); setError(""); setRecent([]); conversation.current = undefined;
   }
 
   const assessment = result?.compatibility;
@@ -100,13 +103,17 @@ export function RepairAssistant({ owner }: { owner: string | undefined }) {
     </header>
     <Panel title="How can we help with your repair?" icon={Compass} className="assistant-input">
       <form className="stack" onSubmit={event => { event.preventDefault(); void ask(); }}>
+        {recent.slice(0, -1).length > 0 && <details className="disclosure">
+          <summary>Earlier in this conversation</summary>
+          <ol>{recent.slice(0, -1).map((turn, index) => <li key={index}><strong>{turn.question}</strong><p>{turn.summary}</p></li>)}</ol>
+        </details>}
         <label htmlFor="repair-question">Repair problem or part number</label>
         <textarea id="repair-question" name="repair-question" value={message} onChange={event => setMessage(event.target.value)} required maxLength={640}
           placeholder="Enter a device model, part number, or symptom" rows={3} aria-describedby="assistant-privacy" />
         <p className="hint" id="assistant-privacy">Leave out serial numbers, contact details, and passwords. The conversation is kept in this tab.</p>
         <div className="actions">
           <button type="submit" className="button primary" disabled={pending}><Search size={17} aria-hidden />{pending ? "Checking…" : "Get guidance"}</button>
-          <button type="button" className="button quiet" disabled={pending} onClick={() => { setContextLabel(""); setMessage(example); void ask(undefined, {}, undefined, example); }}>Try a synthetic example</button>
+          {training && <button type="button" className="button quiet" disabled={pending} onClick={() => { setContextLabel(""); setMessage(example); void ask(undefined, {}, undefined, example); }}>Try a synthetic example</button>}
           {(message || result) && <button type="button" className="button quiet" onClick={clear}><RotateCcw size={15} aria-hidden />Start over</button>}
         </div>
         <details className="disclosure"><summary>Personalization</summary>
@@ -117,13 +124,12 @@ export function RepairAssistant({ owner }: { owner: string | undefined }) {
     </Panel>
     {error && <Feedback error>{error}</Feedback>}
     {result && <>
-      <nav className="actions assistant-stages" aria-label="Assistant steps">{stages.map(stage => <button type="button" key={stage.task}
-        className="button secondary" aria-pressed={result.task === stage.task} disabled={pending} onClick={() => void ask(stage.task)}>{stage.label}</button>)}</nav>
       <Panel title={result.label} className="assistant-result" icon={Compass}>
         <div className="stack" aria-live="polite">
           <div className="actions"><span className="assistant-badge">{result.mode === "local" ? "Local guidance" : "Model-assisted guidance"}</span>
             {contextLabel && <span className="assistant-context">Selection · {contextLabel}</span>}</div>
           <p>{result.summary}</p>
+          {result.followUp && <p><strong>{result.followUp}</strong>{" "}<a href="#repair-question" onClick={() => document.getElementById("repair-question")?.focus()}>Reply</a></p>}
           {result.guidance && <p className="hint">{result.guidance}</p>}
           {result.identification && <div className="assistant-grid">
             {result.identification.models.map(row => <div className="assistant-card" key={row.id}><strong>{row.label}</strong><p>{row.detail}</p>
@@ -132,7 +138,7 @@ export function RepairAssistant({ owner }: { owner: string | undefined }) {
               <button className="button secondary" disabled={pending} onClick={() => selectPart({ label: row.label, partId: row.id })}>Review {row.label}</button></div>)}
           </div>}
           {result.discovery && <div className="assistant-grid">{result.discovery.rows.map(row => <div className="assistant-card" key={row.privatePartId ?? row.partId}>
-            <strong>{row.label}</strong><p>{row.model} · {row.source === "synthetic" ? "Synthetic example" : "Private catalogue"}</p>
+            <strong>{row.label}</strong><p>{row.model} · {row.source === "synthetic" ? "Synthetic example" : row.source === "reviewed" ? "Reviewed catalogue" : "Private catalogue"}</p>
             {row.personalization && <p className="hint">{row.personalization}</p>}
             <button className="button secondary" disabled={pending} onClick={() => selectPart(row)}>Check {row.label}</button>
           </div>)}</div>}
@@ -153,7 +159,7 @@ export function RepairAssistant({ owner }: { owner: string | undefined }) {
           {result.alternatives && <div className="assistant-grid">{result.alternatives.rows.map(row => <div className="assistant-card" key={row.partId}>
             <strong>{row.label}</strong><p>{pretty(row.verdict)}{result.alternatives?.provenance === "synthetic" && " · Synthetic evidence"}</p>
             <p>{row.reason}</p>{row.personalization && <p className="hint">{row.personalization}</p>}<Evidence records={row.evidence} />
-            {result.alternatives?.provenance === "synthetic" && !selection.privatePartId && <button className="button secondary" disabled={pending}
+            {result.alternatives?.provenance !== "unavailable" && !selection.privatePartId && <button className="button secondary" disabled={pending}
               onClick={() => selectPart({ label: row.label, partId: row.partId })}>Check {row.label}</button>}
           </div>)}</div>}
           {result.offers && <div className="assistant-grid">
@@ -177,9 +183,11 @@ export function RepairAssistant({ owner }: { owner: string | undefined }) {
           </Link>)}</div>
         </div>
       </Panel>
+      <nav className="actions assistant-stages" aria-label="Assistant steps">{stages.map(stage => <button type="button" key={stage.task}
+        className="button secondary" aria-pressed={result.task === stage.task} disabled={pending} onClick={() => void ask(stage.task)}>{stage.label}</button>)}</nav>
     </>}
     {(result || message) && <EstimateForm pending={pending} onEstimate={data => void ask("estimate", selection, data)} />}
-    {recent.length > 1 && <p className="hint">This session · {recent.join(" → ")}</p>}
+
   </div>;
 }
 

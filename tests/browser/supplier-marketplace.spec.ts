@@ -43,9 +43,10 @@ test("a verified supplier publishes a reviewed offer, a technician can draft a r
     await market.goto("/supplier-offers");
     await expect(market.getByRole("heading", { name: "Supplier marketplace" })).toBeVisible();
     await market.getByRole("searchbox", { name: "Search parts" }).fill("LOCALMKT12C");
+    await market.getByText("More filters", { exact: true }).click();
     await market.getByRole("combobox", { name: "Currency", exact: true }).selectOption("USD");
     await market.getByRole("button", { name: "Search offers" }).click();
-    await expect(market.getByText(/There are no public offers/)).toBeVisible();
+    await expect(market.getByText(/No (?:published offers match your search|supplier offers are published yet)/)).toBeVisible();
     await market.getByRole("combobox", { name: "Currency", exact: true }).selectOption("KES");
     await market.getByRole("textbox", { name: "Supplier town or country code" }).fill("Kampala");
     await market.getByRole("button", { name: "Search offers" }).click();
@@ -88,6 +89,6 @@ test("a verified supplier publishes a reviewed offer, a technician can draft a r
       await expect(market.getByText("LOCAL-MKT-12C", { exact: true })).toHaveCount(0);
     }
     await market.goto("/supplier-offers");
-    await expect(market.getByText(/There are no public offers/)).toBeVisible();
+    await expect(market.getByText(/No (?:published offers match your search|supplier offers are published yet)/)).toBeVisible();
   } finally { await Promise.all([guest.close(), buyer.close()]); }
 });

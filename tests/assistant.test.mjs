@@ -296,3 +296,44 @@ test("provider-independent adapters fall back when they finish after cancellatio
   const response = await adapted.guide(input, { ...session(), signal: controller.signal });
   assert.deepEqual(response, clean);
 });
+
+test("customer assistant carries bounded keyboard state and routes application help separately", async () => {
+  const production = { ...session(), reviewedOnly: true };
+  const first = await assistant.guide({ message: "My laptop keyboard is not responding." }, production);
+  assert.match(first.followUp, /built into the laptop.*external USB/);
+  const next = await assistant.guide({ message: "USB.", conversation: first.conversation }, production);
+  assert.equal(next.label, "Check the external keyboard");
+  assert.match(next.summary, /different|another USB port/);
+  assert.equal(next.mode, "local");
+  assert.equal(assistantInput.safeParse({ message: "USB", conversation: { topic: "keyboard-fault", accountId: forbidden } }).success, false);
+  const help = await assistant.guide({ message: "How do I upload my catalogue?" }, production);
+  assert.equal(help.actions[0].href, "/account/catalogue");
+  assert.equal(help.discovery, undefined);
+});
+
+test("customer assistant excludes demo identifiers, private training parts and training offers", async () => {
+  const production = { ...session(), reviewedOnly: true };
+  const identifier = await assistant.guide({ message: "Arcfield A14 AX-T14-201" }, production);
+  assert.deepEqual(identifier.identification.models, []);
+  const discovery = await assistant.guide({ message: "Search", task: "catalogue" }, production);
+  assert.deepEqual(discovery.discovery.rows, []);
+  const fit = await assistant.guide({ ...wide, privatePartId, message: "Does this fit?", task: "compatibility" }, production);
+  assert.equal(fit.compatibility.provenance, "unavailable");
+  assert.deepEqual(fit.compatibility.evidence, []);
+  const offers = await assistant.guide({ message: "Compare supplier offers", task: "offers", requestId }, production);
+  assert.equal(offers.offers.access, "unavailable");
+  const quote = await assistant.guide({ message: "Estimate from accepted offer", task: "estimate", requestId }, production);
+  assert.equal(quote.estimate, undefined);
+});
+test("customer assistant reads an injected reviewed-release fixture and keeps PartGraph authoritative", async () => {
+  // The transport would supply an approved snapshot. This test supplies data only in memory.
+  const production = { signal: AbortSignal.timeout(2000), reviewedOnly: true, reviewed: async () => context };
+  const identified = await assistant.guide({ message: "Arcfield A14 AX-T14-201" }, production);
+  assert.equal(identified.identification.models[0].id, selection.modelId);
+  const compatible = await assistant.guide({ ...wide, message: "Check fit", task: "compatibility" }, production);
+  assert.equal(compatible.compatibility.verdict, "documented-compatible");
+  assert.match(compatible.compatibility.evidence[0].url, /^https:\/\//);
+  const incompatible = await assistant.guide({ ...wide, partId: "demo-t202", message: "Check fit", task: "compatibility" }, production);
+  assert.equal(incompatible.compatibility.verdict, "documented-mismatch");
+  assert.equal(incompatible.actions.some(action => action.href.startsWith("/supplier-offers")), false);
+});

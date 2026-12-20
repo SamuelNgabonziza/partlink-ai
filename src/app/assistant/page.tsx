@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { assistantTrainingFixturesEnabled } from "../../assistant/training";
 import { currentAccount, currentWorkspaceIdentity } from "../../auth/server";
 import { AppearanceToggle } from "../../components/appearance";
 import { VerifiedSessionNotice } from "../../components/auth-form";
@@ -15,7 +16,7 @@ export default async function AssistantPage() {
   const account = await currentAccount();
   const identity = account ? await currentWorkspaceIdentity() : null;
   const owner = account?.user.id;
-  const assistant = <RepairAssistant owner={owner} />;
+  const assistant = <RepairAssistant owner={owner} training={assistantTrainingFixturesEnabled()} />;
   return <>
     <a className="skip-link" href="#assistant-main">Skip to content</a>
     <header className="catalogue-nav">

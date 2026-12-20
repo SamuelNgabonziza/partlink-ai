@@ -5,6 +5,9 @@ import { clientKey, containsSensitiveText, EndpointError, expectedOrigin, makeAs
 import { createAssistantEngine } from "../../../assistant/engine";
 import { configuredGuidanceAdapter } from "../../../assistant/gemini";
 import { verifyAssistantAccount } from "../../../assistant/server-access";
+import { assistantTrainingFixturesEnabled } from "../../../assistant/training";
+import { authConfig } from "../../../auth/config";
+import { readReviewedContext } from "../../../database/reverse-sourcing";
 import { uuid } from "../../../sync/contracts";
 
 export const runtime = "nodejs";
@@ -39,7 +42,12 @@ export async function POST(request: Request) {
     const accountWait = accountId && limited("account:" + accountId, 30);
     if (accountWait) return reply({ error: "Too many account requests. Wait a moment before trying again." }, 429, accountWait);
     const data = account ? incoming.data : { ...incoming.data, privatePartId: undefined, requestId: undefined };
-    const result = await within(engine.guide(data, { signal: deadline, ...(account ? { account } : {}) }), deadline);
+    const config = authConfig();
+    const training = assistantTrainingFixturesEnabled();
+    let reviewed: ReturnType<typeof readReviewedContext> | undefined;
+    const result = await within(engine.guide(data, { signal: deadline, ...(account ? { account } : {}), reviewedOnly: !training,
+      ...(config && !training ? { reviewed: (signal: AbortSignal) => reviewed ??= readReviewedContext(config.url, { training: false }, signal) } : {}),
+    }), deadline);
     const validated = assistantOutput.safeParse(result);
     if (!validated.success) return reply({ error: "The assistant could not verify its response. Use the repair workspace." }, 502);
     return reply({ result: validated.data });

@@ -70,3 +70,26 @@ test("mobile marketplace starts with search and exposes advanced filters on dema
   await expect(page.getByText(/No published offers match your search/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+test("ordinary mobile workspace excludes legacy fixtures and allows manual sourcing", async ({ page }) => {
+  test.skip(process.env.PARTLINK_BROWSER_CUSTOMER_DATA !== "1", "Run in customer-data mode");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/guest");
+  await expect(page.getByText(/Arcfield|AX-T14-201|Demo catalogue/)).toHaveCount(0);
+  await page.getByRole("button", { name: "New repair job" }).click();
+  await expect(page.getByRole("button", { name: "Use a synthetic label" })).toHaveCount(0);
+  await page.getByLabel("Model, part number or request").fill("Arcfield A14");
+  await page.getByRole("button", { name: "Find matches" }).click();
+  await expect(page.getByText(/reviewed catalogue is unavailable|No reviewed device catalogue/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm Arcfield A14" })).toHaveCount(0);
+  await page.getByText("Choose a model from the list").click();
+  await page.getByLabel("Choose manually").selectOption("uncatalogued");
+  await page.getByRole("button", { name: "Confirm selection" }).click();
+  await page.getByRole("button", { name: "Check compatibility", exact: true }).click();
+  await expect(page.getByText("Device outside the reviewed catalogue")).toBeVisible();
+  await page.getByRole("button", { name: "Continue to supplier enquiry" }).click();
+  await page.getByText("Record a supplier reply", { exact: true }).click();
+  await expect(page.getByLabel("Supplier label")).toBeVisible();
+  await expect(page.getByLabel("Simulated offer")).toHaveCount(0);
+  expect((await page.request.get("/demo-evidence.txt")).status()).toBe(404);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

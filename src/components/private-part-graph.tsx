@@ -75,7 +75,7 @@ export function PrivatePartGraph({ record, evidence, asOf, evidenceUnavailable, 
               <ul className="item-list">{result.evidence.flatMap(item => item.citations.map((citation, i) =>
                 <li key={item.assertionId + "-" + i}><span><strong>{citation.source.title}</strong>
                   <small>{citation.locator} · {item.disposition} · reviewed {item.verifiedOn}</small></span>
-                  <a href={synthetic ? "/demo-evidence.txt" : citation.source.url} rel="noreferrer" target="_blank">Read source</a>
+                  <a href={/^https:\/\//i.test(citation.source.url) ? citation.source.url : undefined} rel="noreferrer" target="_blank">Read source</a>
                 </li>))}
               </ul>
             </details>}

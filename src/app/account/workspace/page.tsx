@@ -5,8 +5,11 @@ import { accountProfile, requireAccount } from "../../../auth/server";
 import { workspaceIdentity } from "../../../auth/workspace-identity";
 import { AccountWorkspace } from "../../../components/account-workspace";
 import { ProfileMenu } from "../../../components/profile-menu";
+import { readWorkspaceCatalogue } from "../../../database/workspace-catalogue";
 import { readDemoHandoff } from "../../../workflow/demo-handoff";
 import { readSourcingHistory } from "../../../database/reverse-sourcing";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Account workspace | PartLink AI" };
 
@@ -20,11 +23,12 @@ export default async function AccountWorkspacePage({ searchParams }: { searchPar
   const identity = workspaceIdentity(user, record.profile.display_name);
   const workspaceLabel = identity.accountType && (identity.accountType !== "Supplier" || record.roles.includes("supplier"))
     ? identity.accountType + " workspace" : "Account workspace";
-  const initialRepair = readDemoHandoff(await searchParams);
+  const catalogueContext = await readWorkspaceCatalogue();
+  const initialRepair = catalogueContext.status === "fixture" ? readDemoHandoff(await searchParams) : undefined;
   const canSource = record.roles.includes("technician");
   const canSupply = record.roles.includes("supplier") && Boolean(record.supplierProfile);
   const sourcingHistory = canSource ? await readSourcingHistory(auth.client, user.id).catch(() => null) : null;
-  return <AccountWorkspace key={user.id + JSON.stringify(initialRepair ?? null)} owner={user.id} account={user.email ?? identity.name} experience={identity.accountType}
+  return <AccountWorkspace catalogueContext={catalogueContext} key={user.id + JSON.stringify(initialRepair ?? null)} owner={user.id} account={user.email ?? identity.name} experience={identity.accountType}
     canSource={canSource} canSupply={canSupply} sourcingHistory={sourcingHistory}
     initialRepair={initialRepair}
     workspaceLabel={workspaceLabel}

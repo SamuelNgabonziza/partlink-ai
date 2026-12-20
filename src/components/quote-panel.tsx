@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { QuotationPrintDocument } from "./quotation-print-document";
 import { Calculator, ClipboardList, Printer, Scale } from "lucide-react";
 import { calculateQuote, formatMoney, parseMoney, parseQuantity } from "../workflow/quotation.ts";
 import type { QuoteInput } from "../workflow/quotation.ts";
 import type { RepairDraft } from "../workflow/repair.ts";
-import { catalogue, describeModel, evaluateDemoFit } from "../workflow/repair.ts";
+import { WorkspaceCatalogueContext } from "./workspace-catalogue";
+import { modelLabel, workspaceGraph } from "../catalogue/workspace-catalogue";
 import type { RankingPreferences } from "../workflow/part-adapt.ts";
 import { rankSupplierOffers } from "../workflow/supplier-ranking.ts";
 import { Empty, Feedback, Panel, errorMessage } from "./ui";
@@ -51,11 +52,14 @@ export function QuotePanel({ draft, change, onSave, canSave, result, onCalculate
   const [live, setLive] = useState(Boolean(result));
   const money = (amount: number) => formatMoney(amount, draft.currency);
   const selected = draft.offers.find(offer => offer.id === draft.selectedOfferId);
-  const groups = rankSupplierOffers(draft, ranking);
+  const context = useContext(WorkspaceCatalogueContext);
+  const fit = context ? workspaceGraph(context).evaluate(draft).verdict : "insufficient-information";
+  const fixture = context?.status === "fixture";
+  const groups = rankSupplierOffers(draft, ranking, fixture ? undefined : fit);
   const scope = identity ?? {
-    device: describeModel(draft.modelId),
-    partNumber: catalogue.parts.find(part => part.id === draft.partId)?.partNumber ?? null,
-    status: selected?.simulated || catalogue.models.some(model => model.id === draft.modelId)
+    device: context ? modelLabel(context.catalogue, draft.modelId) : "Uncatalogued device",
+    partNumber: context?.catalogue.parts.find(part => part.id === draft.partId)?.partNumber ?? null,
+    status: selected?.simulated || fixture
       ? "synthetic" as const : "provisional" as const,
   };
   let estimate = result;
@@ -155,7 +159,7 @@ export function QuotePanel({ draft, change, onSave, canSave, result, onCalculate
       </Panel>
     </div>
     </div>
-    {onComplete && draft.partId && evaluateDemoFit(draft).verdict === "documented-compatible" &&
+    {onComplete && draft.partId && fit === "documented-compatible" &&
       <details className="disclosure"><summary>Record a repair outcome</summary><div className="stack">
         <p className="hint">Confirm this only after you have completed the repair and verified that it works.</p>
         <button type="button" className="button secondary" onClick={onComplete}>Confirm repair works</button>

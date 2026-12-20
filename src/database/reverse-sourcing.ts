@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./database.generated";
+import { assistantTrainingFixturesEnabled } from "../assistant/training";
 import { createCatalogueRepository } from "./catalogue";
 import { listPrivateParts } from "./private-catalogue";
 import type { PrivatePartSummary } from "../catalogue/import-contract";
@@ -15,6 +16,7 @@ type SourcingClient = SupabaseClient<Database>;
 export async function readRequests(client: SourcingClient, signal?: AbortSignal) {
   let query = client.from("sourcing_requests").select("*").eq("collaboration", true)
     .order("updated_at", { ascending: false }).limit(60);
+  if (!assistantTrainingFixturesEnabled()) query = query.eq("training", false);
   if (signal) query = query.abortSignal(signal);
   const { data, error } = await query;
   if (error) throw new Error("Sourcing requests could not be loaded.");
@@ -23,6 +25,7 @@ export async function readRequests(client: SourcingClient, signal?: AbortSignal)
 
 export async function readRequest(client: SourcingClient, id: string, signal?: AbortSignal) {
   let query = client.from("sourcing_requests").select("*").eq("collaboration", true).eq("id", id);
+  if (!assistantTrainingFixturesEnabled()) query = query.eq("training", false);
   if (signal) query = query.abortSignal(signal);
   const { data, error } = await query.maybeSingle();
   if (error) throw new Error("Unable to load this request.");
@@ -51,11 +54,11 @@ export async function readSourcingHistory(client: SourcingClient, owner: string)
   const requests = await client.from("sourcing_requests").select("id,device_model,training,quantity")
     .eq("owner_id", owner).eq("collaboration", true).eq("status", "closed").in("id", offers.data.map(offer => offer.request_id));
   if (requests.error) throw new Error("Sourcing History could not be loaded.");
-  return sourcingHistoryEntries(offers.data, requests.data);
+  return sourcingHistoryEntries(offers.data, requests.data.filter(row => !row.training || assistantTrainingFixturesEnabled()));
 }
 
 export async function readReviewedContext(origin: string, request: Pick<ComponentRequest, "training">, signal?: AbortSignal) {
-  if (request.training) return { catalogue: demoCatalogue, date: demoEvidenceDate };
+  if (request.training) return assistantTrainingFixturesEnabled() ? { catalogue: demoCatalogue, date: demoEvidenceDate } : undefined;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!key) return;
   const release = await createCatalogueRepository(origin, key).getCurrent(signal);

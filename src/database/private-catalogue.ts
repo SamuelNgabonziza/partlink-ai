@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { assistantTrainingFixturesEnabled } from "../assistant/training";
 import type { Database } from "./database.generated";
 import type { PrivatePartSummary } from "../catalogue/import-contract";
 import { asObject, rights } from "../catalogue/import-contract";
@@ -22,6 +23,7 @@ function part(row: Omit<Row, "owner_id" | "created_at" | "original_row">): Priva
 
 export async function listPrivateParts(client: Client, owner: string, after: string | null, signal?: AbortSignal) {
   let query = client.from("catalogue_imports").select(summary).eq("owner_id", owner).order("id").limit(101);
+  if (!assistantTrainingFixturesEnabled()) query = query.neq("rights", "synthetic");
   if (after) query = query.gt("id", after);
   if (signal) query = query.abortSignal(signal);
   const { data, error } = await query;
@@ -32,12 +34,12 @@ export async function listPrivateParts(client: Client, owner: string, after: str
 export async function getPrivatePartSummary(client: Client, owner: string, id: string, signal: AbortSignal) {
   const { data, error } = await client.from("catalogue_imports").select(summary).eq("owner_id", owner).eq("id", id).abortSignal(signal).maybeSingle();
   if (error) throw error;
-  return data ? part(data) : null;
+  return data && (data.rights !== "synthetic" || assistantTrainingFixturesEnabled()) ? part(data) : null;
 }
 
 export async function getPrivatePart(client: Client, owner: string, id: string) {
   const { data, error } = await client.from("catalogue_imports").select(`${summary},original_row`)
     .eq("owner_id", owner).eq("id", id).maybeSingle();
   if (error) throw error;
-  return data ? { ...part(data), original: data.original_row } : null;
+  return data && (data.rights !== "synthetic" || assistantTrainingFixturesEnabled()) ? { ...part(data), original: data.original_row } : null;
 }

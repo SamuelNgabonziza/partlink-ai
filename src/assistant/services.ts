@@ -121,7 +121,7 @@ async function check(input: AssistantInput, session: AssistantSession) {
 
 function references(fit: Fit["decision"], synthetic: boolean) {
   return fit.evidence.flatMap(row => row.citations.map(item => ({ publisher: item.source.title, locator: item.locator,
-    url: synthetic ? "/demo-evidence.txt" : /^https:\/\//i.test(item.source.url) ? item.source.url : undefined,
+    url: !synthetic && /^https:\/\//i.test(item.source.url) ? item.source.url : undefined,
     disposition: row.disposition }))).slice(0, 18);
 }
 

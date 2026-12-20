@@ -9,7 +9,7 @@ import "./landing.css";
 
 export const metadata = publicMetadata(
   "/about", "About PartLink AI | Device Identification and Repair",
-  "See how PartLink AI uses browser-local label recognition, evidence-based compatibility checks and repair quotations in a demo with synthetic catalogue records.",
+  "See how PartLink AI uses browser-local label recognition, evidence-based compatibility checks and repair quotations using reviewed evidence where available.",
 );
 
 const workflow = [
@@ -39,7 +39,6 @@ export default async function About() {
           <p>Identify electronics, check component fit and turn supplier replies into clear repair quotations.</p>
           <div className="actions"><Link className="button primary" href="/assistant" prefetch={false}>Ask the repair assistant <ArrowRight size={17} aria-hidden /></Link>
             <Link className="button secondary" href={workspace} prefetch={false}>{identity ? "Open account workspace" : "Try the workspace as a guest"}</Link></div>
-          <p className="hint">This prototype uses a synthetic training catalogue.</p>
         </div>
         <div className="hero-guide product-evidence">
           <ClipboardCheck size={26} aria-hidden />

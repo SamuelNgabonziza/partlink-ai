@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { catalogue, describeModel } from "../workflow/demo-catalogue";
+import { modelLabel, type WorkspaceCatalogue } from "../catalogue/workspace-catalogue";
+import { WorkspaceCatalogueContext } from "./workspace-catalogue";
 import { currencies, formatMoney, isCurrency } from "../workflow/quotation";
 import { emptyWorkspace, readWorkspace } from "../workflow/storage";
 import type { Preferences, SavedJob, Workspace as WorkspaceData } from "../workflow/storage";
@@ -18,13 +19,16 @@ import { AppearancePicker } from "./appearance";
 import { Empty, Feedback, Panel, errorMessage } from "./ui";
 import "../app/sync.css";
 
-export function AccountWorkspace({ owner, account, experience, workspaceLabel, accountMenu, initialRepair, canSource, canSupply, sourcingHistory }: {
+export function AccountWorkspace({ owner, account, experience, workspaceLabel, accountMenu, initialRepair, canSource, canSupply, sourcingHistory, catalogueContext }: {
   owner: string; account: string; experience: "Consumer" | "Technician" | "Supplier" | null; workspaceLabel: string; accountMenu: ReactNode;
   initialRepair?: RepairDraft | undefined;
+  catalogueContext: WorkspaceCatalogue;
   canSource: boolean;
   canSupply: boolean;
   sourcingHistory: SourcingHistoryEntry[] | null;
 }) {
+  const { catalogue, status } = catalogueContext;
+  const fixture = status === "fixture";
   const [store] = useState(() => createSyncStore(owner));
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.serverSnapshot);
 
@@ -81,15 +85,16 @@ export function AccountWorkspace({ owner, account, experience, workspaceLabel, a
   const jobs: SavedJob[] = [];
   const recent: string[] = [];
   for (const value of retained.values()) {
-    if (value && "job" in value) jobs.push(value.job);
-    if (value && "modelId" in value) recent.push(value.modelId);
+    if (value && "job" in value && (fixture || (value.job.revision === catalogue.revisionId &&
+      !value.job.draft.offers.some(offer => offer.simulated)))) jobs.push(value.job);
+    if (value && "modelId" in value && (fixture || catalogue.models.some(model => model.id === value.modelId))) recent.push(value.modelId);
   }
   jobs.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
   const historyQuery = historySearch.trim().toLowerCase();
   const matchesHistory = (...values: (string | undefined)[]) => values.join(" ").toLowerCase().includes(historyQuery);
-  const visibleJobs = jobs.filter(job => matchesHistory(describeModel(job.draft.modelId),
+  const visibleJobs = jobs.filter(job => matchesHistory(modelLabel(catalogue, job.draft.modelId),
     catalogue.parts.find(part => part.id === job.draft.partId)?.partNumber, job.savedAt.slice(0, 10)));
-  const visibleDevices = recent.filter(id => matchesHistory(describeModel(id), id));
+  const visibleDevices = recent.filter(id => matchesHistory(modelLabel(catalogue, id), id));
   const visibleSourcing = sourcingHistory?.filter(entry => matchesHistory(entry.model, entry.partNumber));
   const data: WorkspaceData = { ...emptyWorkspace, jobs, recent, preferences };
   const base = (kind: Kind, id: string) => revisions.get(recordRef(kind, id)) ?? 0;
@@ -154,20 +159,20 @@ export function AccountWorkspace({ owner, account, experience, workspaceLabel, a
       <Panel title="Appearance" description="Follow this device or choose a theme.">
         <AppearancePicker onSave={() => undefined} />
       </Panel>
-      <ImportLocal account={account} automaticRetry={state.enabled} disabled={!state.ready} existing={retained} onImport={(items, enable) => {
+      {fixture && <ImportLocal catalogue={catalogue} account={account} automaticRetry={state.enabled} disabled={!state.ready} existing={retained} onImport={(items, enable) => {
         for (const item of items) store.add(item.kind, item.id, 0, item.payload);
         if (enable !== state.enabled) store.setEnabled(enable);
         void store.flush();
-      }} />
+      }} />}
       <CloudPreferences key={JSON.stringify(preferences)} preferences={preferences} disabled={!state.ready}
         onSave={values => act(() => queue("preferences", "defaults", base("preferences", "defaults"),
           { version: 1, preferences: values }))} />
     </div>
-    <Panel title="Pending changes" description="Discarding a queued change removes its local copy from this device. To delete a cloud record, use Cloud history. A request already sent may still finish.">
+    {fixture && <Panel title="Pending changes" description="Discarding a queued change removes its local copy from this device. To delete a cloud record, use Cloud history. A request already sent may still finish.">
       {state.queue.length ? <ul className="item-list">{state.queue.map(item => {
         const { operation, status, remote } = item;
-        const name = operation.payload && "job" in operation.payload ? describeModel(operation.payload.job.draft.modelId) :
-          operation.kind === "device" ? describeModel(operation.id) : operation.kind === "preferences" ? "Repair defaults" : "Repair";
+        const name = operation.payload && "job" in operation.payload ? modelLabel(catalogue, operation.payload.job.draft.modelId) :
+          operation.kind === "device" ? modelLabel(catalogue, operation.id) : operation.kind === "preferences" ? "Repair defaults" : "Repair";
         const first = pendingFor(recordRef(operation.kind, operation.id))[0] === item;
         return <li key={operation.operationId}><span><strong>{name}</strong><small>{status === "conflict" ?
           "Conflict requires attention" : status === "failed" ? "Synchronization failed" : "Pending synchronization"}</small>
@@ -180,14 +185,14 @@ export function AccountWorkspace({ owner, account, experience, workspaceLabel, a
           </div>}
         </li>;
       })}</ul> : <Empty>No pending changes on this device.</Empty>}
-    </Panel>
+    </Panel>}
     <p className="hint">Keep this workspace open to queue changes during an outage. Opening it again requires an online session check.</p>
   </div>;
 
-  return <div className="sync-protected">
+  return <WorkspaceCatalogueContext.Provider value={catalogueContext}><div className="sync-protected">
     <RepairWorkspace data={data} error="" accountMenu={accountMenu} initialRepair={initialRepair} update={apply => {
       const next = apply(data);
-      if (state.enabled && preferences.remember && next.recent[0] && next.recent[0] !== data.recent[0]) {
+      if (fixture && state.enabled && preferences.remember && next.recent[0] && next.recent[0] !== data.recent[0]) {
         act(() => saveDevice(next.recent[0]!));
       }
       return true;
@@ -221,14 +226,14 @@ export function AccountWorkspace({ owner, account, experience, workspaceLabel, a
         <Panel title="Cloud repair history" description="Open saved repairs to recover a draft or update its quotation.">
           {visibleJobs.length ? <ul className="item-list">{visibleJobs.map(job => {
             const value = retained.get("repair/" + job.id) as StoredJobPayload | undefined;
-            return <li key={job.id}><span><strong>{describeModel(job.draft.modelId)}</strong><small>{mark("repair", job.id)}</small>
+            return <li key={job.id}><span><strong>{modelLabel(catalogue, job.draft.modelId)}</strong><small>{mark("repair", job.id)}</small>
               {value?.assessment && <small>Synthetic fit · {verdictLabels[value.assessment.verdict]}</small>}
               {value?.quotation && <small>{formatMoney(value.quotation.totals.revenueMinor, job.draft.currency)} estimated quote</small>}
               <small>Saved <time dateTime={job.savedAt}>{job.savedAt.slice(0, 10)}</time></small>
               </span><div className="actions">
                 <button type="button" className="button secondary" onClick={() => open(job)}>Open job</button>
                 {state.records["repair/" + job.id]?.payload && <button type="button" className="button quiet"
-                  onClick={event => prepareDelete("repair", job.id, describeModel(job.draft.modelId), event.currentTarget)}>Delete cloud repair</button>}
+                  onClick={event => prepareDelete("repair", job.id, modelLabel(catalogue, job.draft.modelId), event.currentTarget)}>Delete cloud repair</button>}
               </div></li>;
           })}</ul> : <Empty>{historyMessage || (historyQuery ? "No saved repairs match this search." : "No repairs saved to this account yet.")}</Empty>}
           <div className="actions"><button type="button" className="button secondary" onClick={start}>Start a repair</button>
@@ -236,9 +241,9 @@ export function AccountWorkspace({ owner, account, experience, workspaceLabel, a
             {state.next && <button type="button" className="button quiet" onClick={() => void store.refresh(true)}>Load more account records</button>}</div>
         </Panel>
         <Panel title="Saved devices" description="These model selections belong to your PartLink account.">
-          {visibleDevices.length ? <ul className="item-list">{visibleDevices.map(id => <li key={id}><span><strong>{describeModel(id)}</strong>
+          {visibleDevices.length ? <ul className="item-list">{visibleDevices.map(id => <li key={id}><span><strong>{modelLabel(catalogue, id)}</strong>
             <small>{mark("device", id)}</small></span>{state.records["device/" + id]?.payload && <button type="button" className="button quiet"
-              onClick={event => prepareDelete("device", id, describeModel(id), event.currentTarget)}>Delete cloud device</button>}</li>)}</ul>
+              onClick={event => prepareDelete("device", id, modelLabel(catalogue, id), event.currentTarget)}>Delete cloud device</button>}</li>)}</ul>
             : <Empty>{historyMessage || (historyQuery ? "No saved devices match this search." : "No devices saved to this account yet.")}</Empty>}
         </Panel>
         {canSource && <Panel title="Accepted sourcing estimates" description="Reopen the selected parts and supplier costs from your requests.">
@@ -263,13 +268,13 @@ export function AccountWorkspace({ owner, account, experience, workspaceLabel, a
           }}>Delete cloud record</button></div>
       </div>
     </dialog>
-  </div>;
+  </div></WorkspaceCatalogueContext.Provider>;
 }
 
 type ImportItem = { kind: Kind; id: string; payload: SyncPayload };
 
-function ImportLocal({ account, automaticRetry, disabled, existing, onImport }: {
-  account: string; automaticRetry: boolean; disabled: boolean; existing: Map<string, SyncPayload | null>;
+function ImportLocal({ catalogue, account, automaticRetry, disabled, existing, onImport }: {
+  catalogue: WorkspaceCatalogue["catalogue"]; account: string; automaticRetry: boolean; disabled: boolean; existing: Map<string, SyncPayload | null>;
   onImport: (items: ImportItem[], enable: boolean) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -291,12 +296,12 @@ function ImportLocal({ account, automaticRetry, disabled, existing, onImport }: 
       for (const job of guest.jobs) {
         try {
           options.push({ item: { kind: "repair", id: job.id, payload: repairPayload(job, Boolean(job.draft.partId)) },
-            label: describeModel(job.draft.modelId) + " repair · " + job.savedAt.slice(0, 10) });
+            label: modelLabel(catalogue, job.draft.modelId) + " repair · " + job.savedAt.slice(0, 10) });
         } catch { skipped++; }
       }
       for (const id of guest.recent) {
         options.push({ item: { kind: "device", id, payload: readPayload("device", id, { version: 1, modelId: id }) },
-          label: describeModel(id) + " device" });
+          label: modelLabel(catalogue, id) + " device" });
       }
       options.push({ item: { kind: "preferences", id: "defaults", payload: { version: 1,
         preferences: { ...guest.preferences, remember: false } } }, label: "Repair defaults (" + guest.preferences.currency + ")" });

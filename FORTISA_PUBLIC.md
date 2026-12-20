@@ -14,3 +14,9 @@ The public guest journey includes labelled synthetic examples. These examples ar
 ## Local development status
 
 The local Fortisa workstation adds browser-local CatalogSync preview diagnostics to CatalogAI. Reviewers can see separate supplier offers, exact duplicates, differing specifications and reported prices before choosing a record to save privately. Invalid optional supplier annotations are flagged and left out of the saved row. The preview needs no external service. The public application still serves the existing release. Production readiness depends on the dependency and host telemetry review. [CatalogSync contract](docs/catalogsync/CONTRACT.md)
+
+## Customer data cleanup on the mobile acceptance branch
+
+The release candidate reads the active reviewed Supabase catalogue in guest and account repair workspaces. When no release is available, users can scan labels and continue with an unlisted device, compare replies they enter, and prepare a provisional estimate. Training modes are restricted to the loopback test service. Known synthetic private imports and sourcing requests are excluded from ordinary application reads and rejected by the app on submission.
+
+Supplier onboarding, inventory, published offers, quotations and orders use the existing Supabase schema. This candidate has no hosted acceptance deployment yet. The live site still serves the earlier release. Standalone account repair history still uses a legacy catalogue-bound storage contract, so the customer workspace offers printable estimates and commercial sourcing history while training-mode account save remains test-only.

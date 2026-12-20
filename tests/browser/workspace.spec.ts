@@ -61,9 +61,9 @@ test("desktop journey from identification to a shared enquiry, quotation and his
   await page.getByRole("button", { name: "Check compatibility", exact: true }).click();
   await expect(page.getByText("Fits the selected configuration", { exact: true })).toBeVisible();
   await page.getByText("View evidence references").click();
-  const evidenceLink = page.getByRole("link", { name: /Synthetic service records/ });
-  await expect(evidenceLink).toHaveAttribute("href", "/demo-evidence.txt");
-  expect((await (await page.request.get("/demo-evidence.txt")).text())).toContain("S-02");
+  await expect(page.getByText(/Synthetic service records.*S-02/)).toBeVisible();
+  await expect(page.getByRole("link", { name: /Synthetic service records/ })).toHaveCount(0);
+  expect((await page.request.get("/demo-evidence.txt")).status()).toBe(404);
   await screenshot(page, "desktop-compatibility");
   await page.getByRole("button", { name: "Continue to supplier enquiry" }).click();
   await page.getByLabel("Quantity", { exact: true }).fill("2");

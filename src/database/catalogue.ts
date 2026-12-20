@@ -65,7 +65,7 @@ export function parsePublishedCatalogue(value: unknown): PublishedCatalogue {
   return value;
 }
 
-/** This adapter is opt-in. The app still uses its bundled, labelled demonstration catalogue. */
+/** Reads the active public release. Draft and synthetic revisions are excluded by the release policy. */
 export function createCatalogueRepository(projectUrl: string, publishableKey: string, request = fetch): CatalogueRepository {
   const origin = new URL(projectUrl);
   const loopback = origin.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname);

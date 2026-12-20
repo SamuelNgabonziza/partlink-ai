@@ -1,3 +1,4 @@
+import { assistantTrainingFixturesEnabled } from "../../../../assistant/training";
 import { serverAuth, verifiedUser } from "../../../../auth/server";
 import { isKind, readOperation, recordKey } from "../../../../sync/contracts";
 import { SupabaseWorkspaceRepository } from "../../../../sync/repository";
@@ -27,7 +28,8 @@ export async function GET(request: Request) {
     if (!isKind(kind) || !recordKey(id) || extra !== undefined) return reply({ error: "invalid" }, 422);
   }
   try {
-    return reply(await new SupabaseWorkspaceRepository(current.auth.client, current.owner).list(cursor));
+    const page = await new SupabaseWorkspaceRepository(current.auth.client, current.owner).list(cursor);
+    return reply(assistantTrainingFixturesEnabled() ? page : { ...page, items: page.items.filter(item => item.kind === "preferences") });
   } catch {
     return reply({ error: "unavailable" }, 503);
   }
@@ -41,6 +43,8 @@ export async function POST(request: Request) {
   let operation;
   try { operation = readOperation(await readBody(request)); }
   catch { return reply({ error: "invalid" }, 422); }
+  // The legacy repair and device payloads only recognize the training catalogue.
+  if (operation.kind !== "preferences" && !assistantTrainingFixturesEnabled()) return reply({ error: "invalid" }, 422);
   try {
     const result = await new SupabaseWorkspaceRepository(current.auth.client, current.owner).write(operation);
     return reply(result, result.status === "conflict" ? 409 : 200);

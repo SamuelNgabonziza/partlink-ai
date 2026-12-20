@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ClipboardList, Package, Radar } from "lucide-react";
+import { assistantTrainingFixturesEnabled } from "../../../assistant/training";
 import { accountProfile, requireAccount } from "../../../auth/server";
 import { getMarketplaceOffer } from "../../../database/marketplace";
 import { getPrivatePart } from "../../../database/private-catalogue";
@@ -43,6 +44,7 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
     <Link href="/account/workspace" prefetch={false}>Return to your workspace</Link>
   </Panel>;
   const params = await searchParams;
+  const fixture = assistantTrainingFixturesEnabled();
   if (params.request !== undefined && !uuid(params.request)) notFound();
   const draftSeed = technician && params.new === "1";
   const marketplaceDraft = draftSeed && typeof params.listing === "string";
@@ -62,7 +64,7 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
   const seed = validListing ? { manufacturer: listing.manufacturer, model: listing.model,
     partNumber: listing.part_number.length <= 120 ? listing.part_number : "", component: listingComponent, currency: listing.currency }
     : privateRecord ? privateSeed(privateRecord, params,
-    await readReviewedContext(auth.supabaseOrigin, { training: privateRecord.rights === "synthetic" })) : demoSeed(params);
+    await readReviewedContext(auth.supabaseOrigin, { training: privateRecord.rights === "synthetic" })) : fixture ? demoSeed(params) : {};
   const [offers, invitations, reviewed, privateParts] = selected ? await Promise.all([
     readReplies(auth.client, selected.id), owner ? readInvitations(auth.client, selected.id) : [], readReviewedContext(auth.supabaseOrigin, selected),
     inbox && selected.status === "open" ? readSupplierCatalogue(auth.client, user.id) : [],
@@ -80,7 +82,7 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
     </details>}
     {marketplaceDraft && !validListing && <p role="alert">This published offer is unavailable or outside the supported sourcing categories.</p>}
     {marketplaceDraft && validListing && <p>Review these published identifiers before saving. The marketplace listing supplies no compatibility evidence, reservation or supplier invitation.</p>}
-    {draftSeed && (!marketplaceDraft || validListing) && <NewRequest actor={user.id} seed={seed} />}
+    {draftSeed && (!marketplaceDraft || validListing) && <NewRequest actor={user.id} seed={seed} fixture={fixture} />}
     {!selected && !draftSeed && <Panel icon={ClipboardList} title={supplier && !technician ? "Your inbox" : "Your requests"}>
       {requests.length ? <ul className="item-list">{requests.map(request => <li key={request.id}>
         <span><strong>{request.device_model}</strong><small>{request.part_number || request.component} · {requestStatus[request.status]}{request.training ? " · Synthetic" : ""}</small></span>
@@ -128,7 +130,7 @@ function demoSeed(params: Search): Seed {
     training: true, specifications: specificationSeed(model.fields, params) };
 }
 
-function NewRequest({ actor, seed }: { actor: string; seed: Seed }) {
+function NewRequest({ actor, seed, fixture }: { actor: string; seed: Seed; fixture: boolean }) {
   return <Panel title="Create a private request" icon={ClipboardList} description="Review the details before inviting a supplier. Keep contact details and device serial numbers out of the request.">
     <SourcingForm actor={actor} requestId={randomUUID()} operation="create" primary submit="Save private request"
       confirmation="I confirm the requested component and the details I entered.">
@@ -150,8 +152,8 @@ function NewRequest({ actor, seed }: { actor: string; seed: Seed }) {
           placeholder={"connector=wide\nlayout=us"} /></label>
         <p className="hint">Use one name=value per line. PartGraph checks recognized attributes against independently reviewed evidence.</p>
       </details>
-      {seed.training ? <input type="hidden" name="training" value="yes" /> :
-        <label className="check"><input name="training" type="checkbox" value="yes" />Use synthetic training data</label>}
+      {fixture && (seed.training ? <input type="hidden" name="training" value="yes" /> :
+        <label className="check"><input name="training" type="checkbox" value="yes" />Use synthetic training data</label>)}
       {seed.training && <p className="simulation-note">Synthetic demonstration request.</p>}
     </SourcingForm>
   </Panel>;
@@ -162,7 +164,7 @@ function Evidence({ fit }: { fit: ReturnType<typeof assessSourcingPart> }) {
   return <details className="disclosure"><summary>Reviewed compatibility evidence</summary>
     <p>{fit.decision.explanation}</p>
     <ul>{fit.decision.evidence.flatMap(item => item.citations.map(citation => <li key={item.assertionId + citation.locator}>
-      <a href={citation.source.id === "synthetic-spec" ? "/demo-evidence.txt" : citation.source.url} rel="noreferrer" target="_blank">{citation.source.title} · {citation.locator}</a>
+      <a href={/^https:\/\//i.test(citation.source.url) ? citation.source.url : undefined} rel="noreferrer" target="_blank">{citation.source.title} · {citation.locator}</a>
       {" · reviewed " + item.verifiedOn}</li>))}</ul>
   </details>;
 }

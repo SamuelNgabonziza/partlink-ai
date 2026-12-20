@@ -9,10 +9,10 @@ const evidenceOrder = { "label-reviewed": 2, stated: 1, none: 0 };
 const availabilityOrder = { reported: 2, unknown: 1, unavailable: 0 };
 const conditionOrder = { new: 4, refurbished: 3, used: 2, unknown: 1, "for-parts": 0 };
 
-export function rankSupplierOffers(draft: RepairDraft, ranking?: RankingPreferences) {
-  const currentFit = evaluateDemoFit(draft).verdict;
+export function rankSupplierOffers(draft: RepairDraft, ranking?: RankingPreferences, reviewedVerdict?: ReturnType<typeof evaluateDemoFit>["verdict"]) {
+  const currentFit = reviewedVerdict ?? evaluateDemoFit(draft).verdict;
   const rows = draft.offers.map(offer => {
-    const row = assessOffer(offer, draft, currentFit);
+    const row = assessOffer(offer, draft, currentFit, reviewedVerdict !== undefined);
     return { ...row, preference: offerPreference(row.usable ? ranking : undefined, { ...row.offer, total: row.total, condition: row.details.condition }) };
   });
   return ([false, true] as const).flatMap(simulated => {
@@ -27,9 +27,9 @@ export function rankSupplierOffers(draft: RepairDraft, ranking?: RankingPreferen
   });
 }
 
-function assessOffer(offer: Offer, draft: RepairDraft, currentFit: ReturnType<typeof evaluateDemoFit>["verdict"]) {
+function assessOffer(offer: Offer, draft: RepairDraft, currentFit: ReturnType<typeof evaluateDemoFit>["verdict"], reviewed: boolean) {
   const details = offer.details ?? unknownOfferDetails;
-  const part = offer.simulated && details.evidence !== "none" ? catalogue.parts.find(item => item.id === details.partId) : undefined;
+  const part = !reviewed && offer.simulated && details.evidence !== "none" ? catalogue.parts.find(item => item.id === details.partId) : undefined;
   const fit = part ? evaluateDemoFit({ ...draft, partId: part.id }).verdict : null;
   let total: number | null = null;
   try { total = landedCost(offer.unitCost, offer.transport, parseQuantity(draft.quantity), offer.currency); }
@@ -47,6 +47,6 @@ function assessOffer(offer: Offer, draft: RepairDraft, currentFit: ReturnType<ty
   const block = blockers.find(([applies]) => applies)?.[1];
   const supported = Boolean(part && fit === "documented-compatible");
   const reason = block || (supported ? "Documented fit in this training fixture" :
-    offer.simulated ? "Fit unverified for this offer · provisional estimate" : "Training catalogue cannot verify a real offer · provisional estimate");
+    "Fit unverified for this offer · provisional estimate");
   return { offer, details, part, total, usable: !block, tier: block ? 0 : supported ? 2 : 1, reason };
 }

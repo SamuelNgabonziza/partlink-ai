@@ -1,3 +1,4 @@
+import { assistantTrainingFixturesEnabled } from "../../../../assistant/training";
 import { serverAuth, verifiedUser } from "../../../../auth/server";
 import { readImport } from "../../../../catalogue/import-contract";
 import { listPrivateParts } from "../../../../database/private-catalogue";
@@ -58,6 +59,7 @@ export async function POST(request: Request) {
   try {
     const input = await boundedJson(request);
     reviewed = readImport(input);
+    if (reviewed.rights === "synthetic" && !assistantTrainingFixturesEnabled()) throw new Error("Synthetic import is disabled.");
   } catch {
     return reply({ error: "The import is invalid. Check permissions, confirmed rows and field limits." }, 422);
   }

@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Camera, Focus, Laptop, RotateCw, Search, ShieldCheck } from "lucide-react";
 import { extractLabelIdentifiers, identifyCandidates } from "../workflow/identification.ts";
-import { catalogue } from "../workflow/demo-catalogue.ts";
+import { useWorkspaceCatalogue } from "./workspace-catalogue";
 import type { CropMargins } from "../workflow/ocr.ts";
 import type { RankingPreferences } from "../workflow/part-adapt.ts";
 import { Empty, Feedback, Panel, errorMessage } from "./ui";
@@ -42,6 +42,7 @@ export function Identification({ initialQuery = "", onConfirm, ranking, privateO
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [privateLookup, setPrivateLookup] = useState({ text: initialQuery, source: "typed" as "typed" | "ocr" });
+  const { catalogue, status: catalogueStatus } = useWorkspaceCatalogue();
   const [manual, setManual] = useState("");
   const [category, setCategory] = useState("");
   const [candidates, setCandidates] = useState<Candidates | null>(() => initialQuery ? identifyCandidates(catalogue, initialQuery, { ranking }) : null);
@@ -159,13 +160,13 @@ export function Identification({ initialQuery = "", onConfirm, ranking, privateO
         }}>
           <label>Model, part number or request
             <input ref={search} className="focus-search" name="catalogue-query" autoComplete="off" spellCheck={false} type="search" value={query}
-              maxLength={320} required placeholder="e.g. Touchpad for Arcfield A14…"
+              maxLength={320} required placeholder="Enter the identifier printed on the label"
               onChange={event => { setQuery(event.target.value); clearMatches(); }} />
           </label>
           <button className={image || candidates?.models.length === 1 ? "button secondary" : "button primary"}><Search size={17} aria-hidden />Find matches</button>
         </form>
-        <div className="examples divider"><span>Synthetic examples</span>{["Arcfield A14", "AX-T14-201", "Keyboard keys stopped working"].map(value =>
-          <button key={value} type="button" className="example" onClick={() => { setQuery(value); searchFor(value); }}>{value}</button>)}</div>
+        {catalogueStatus === "fixture" && <div className="examples divider"><span>Synthetic examples</span>{["Arcfield A14", "AX-T14-201", "Keyboard keys stopped working"].map(value =>
+          <button key={value} type="button" className="example" onClick={() => { setQuery(value); searchFor(value); }}>{value}</button>)}</div>}
         {recent.some(id => catalogue.models.some(model => model.id === id)) && <div className="examples divider"><span>Recent confirmed devices</span>
           {recent.flatMap(id => {
             const model = catalogue.models.find(item => item.id === id);
@@ -195,9 +196,9 @@ export function Identification({ initialQuery = "", onConfirm, ranking, privateO
                   if (file) void loadImage(() => file);
                 }} />
             </label>
-            <button type="button" className="button secondary" onClick={() => void loadImage(exampleLabel)} disabled={reading || scanning}>
+            {catalogueStatus === "fixture" && <button type="button" className="button secondary" onClick={() => void loadImage(exampleLabel)} disabled={reading || scanning}>
               <Camera size={17} aria-hidden />Use a synthetic label
-            </button>
+            </button>}
           </div>
           <p className="privacy-note"><ShieldCheck size={16} aria-hidden />PNG, JPEG or WebP up to 8 MB. The photo stays in this browser.</p>
           {reading && <Feedback>Opening image…</Feedback>}
@@ -276,7 +277,9 @@ export function Identification({ initialQuery = "", onConfirm, ranking, privateO
           <button className={candidates.models.length === 1 ? "button primary" : "button secondary"}
             onClick={() => onConfirm(candidate.id, candidates)}>Confirm {candidate.label}</button>
         </li>)}
-      </ul> : <Empty>No model matched the demo catalogue. Try a full identifier or choose a device manually.</Empty>}
+      </ul> : <Empty>{catalogueStatus === "empty" ? "No reviewed device catalogue has been published yet. You can scan your label or continue with an unlisted device." :
+        catalogueStatus === "unavailable" ? "The reviewed catalogue is unavailable right now. You can scan your label or continue with an unlisted device." :
+          "No reviewed model matched. Try the full identifier or continue with an unlisted device."}</Empty>}
       <button type="button" className="button quiet" onClick={() => search.current?.focus()}>Refine search</button>
     </Panel>}
     <details className="disclosure"><summary>Choose a model from the list</summary>

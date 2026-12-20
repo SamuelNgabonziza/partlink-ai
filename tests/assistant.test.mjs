@@ -63,7 +63,7 @@ test("guided repair keeps evidence, separates estimates from fit, and excludes a
   assert.equal(uncertain.clarification.question.field, "connector");
   const fit = await assistant.guide({ message: "Check fit", task: "compatibility", ...wide });
   assert.equal(fit.compatibility.verdict, "documented-compatible");
-  assert.deepEqual(fit.compatibility.evidence.map(row => row.url), ["/demo-evidence.txt"]);
+  assert.deepEqual(fit.compatibility.evidence.map(row => row.url), [undefined]);
   const draft = await assistant.guide({ message: "Check fit", task: "compatibility", ...wide }, session());
   assert.equal(draft.actions.find(action => action.kind === "review-request").confirmation, true);
   const mismatch = await assistant.guide({ ...wide, partId: "demo-t202", message: "Check fit", task: "compatibility" }, session());
@@ -135,7 +135,7 @@ test("Gemini requires explicit approval and only receives bounded guidance choic
   const outcome = await model.guide(input, session());
   assert.equal(outcome.mode, "model-guidance");
   assert.equal(outcome.compatibility.verdict, "documented-compatible");
-  assert.deepEqual(outcome.compatibility.evidence.map(row => row.url), ["/demo-evidence.txt"]);
+  assert.deepEqual(outcome.compatibility.evidence.map(row => row.url), [undefined]);
   assert.equal(calls[0].target, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent");
   assert.equal(calls[0].init.headers["x-goog-api-key"], "fixture-key");
   assert.equal(calls[0].init.redirect, "error");

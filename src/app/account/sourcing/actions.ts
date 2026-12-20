@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { assistantTrainingFixturesEnabled } from "../../../assistant/training";
 import { accountProfile, requireAccount } from "../../../auth/server";
 import { executeSourcingCommand, readRequest } from "../../../database/reverse-sourcing";
 import { readSourcingCommand } from "../../../workflow/reverse-sourcing";
@@ -21,6 +22,9 @@ export async function changeSourcing(_previous: { error?: string }, form: FormDa
     if (!uuid(target)) return { error: "This request identifier is invalid." };
     const request = form.get("action") === "create" ? null : await readRequest(auth.client, target);
     const command = readSourcingCommand(form, request?.quote_currency);
+    if (command.action === "create" && command.training && !assistantTrainingFixturesEnabled()) {
+      return { error: "Synthetic requests are disabled." };
+    }
     if (command.action !== "create" && (!request || (!supplierAction && request.owner_id !== user.id))) {
       return { error: "This request is unavailable for your account." };
     }

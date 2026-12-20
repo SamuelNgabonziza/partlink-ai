@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowRight, Box, CircleAlert, FileText, GitFork, Laptop, ListChecks } from "lucide-react";
 import type { CompatibilityResult } from "../compatibility/engine.ts";
 import { explainConstraints, nextStep } from "../compatibility/part-graph.ts";
-import { assessDemoFit, catalogue } from "../workflow/repair.ts";
+import { workspaceGraph } from "../catalogue/workspace-catalogue";
+import { useWorkspaceCatalogue } from "./workspace-catalogue";
 import type { RepairDraft } from "../workflow/repair.ts";
 import { Empty, Panel } from "./ui";
 import { PartGraphQuestions } from "./part-graph-questions";
@@ -21,13 +22,16 @@ export function CompatibilityPanel({ draft, suggestedPartIds = [], change, check
   ranking?: RankingPreferences | undefined;
   onFeedback?: ((event: Feedback) => void) | undefined;
 }) {
+  const context = useWorkspaceCatalogue();
+  const { catalogue } = context;
+  const engine = useMemo(() => workspaceGraph(context), [context]);
   const model = catalogue.models.find(item => item.id === draft.modelId);
   const manufacturer = catalogue.families.find(family => family.id === model?.familyId)?.manufacturerId;
   const parts = catalogue.parts.filter(part => part.componentId === draft.componentId && part.manufacturerId === manufacturer);
   const scope = [draft.modelId, draft.componentId, draft.partId].join("/");
   const [skips, setSkips] = useState<{ scope: string; fields: string[] }>({ scope: "", fields: [] });
   const score = (id: string) => partSignal(ranking, draft.modelId, id);
-  const graph = assessDemoFit(draft, draft.componentId, skips.scope === scope ? skips.fields : [], ranking?.enabled ? {
+  const graph = engine.assess(draft, draft.componentId, skips.scope === scope ? skips.fields : [], ranking?.enabled ? {
     part: id => score(id).score,
     question: id => Boolean(ranking.feedback?.some(row => row.kind === "question" && row.id === id && row.model === draft.modelId)),
   } : undefined);
@@ -122,12 +126,13 @@ const resultLabels: Record<CompatibilityResult["verdict"], string> = {
   "documented-mismatch": "Does not fit",
   "insufficient-information": "Not enough evidence to confirm fit",
   "conflicting-evidence": "The evidence disagrees",
-  "unsupported-device": "Device outside the demo catalogue",
+  "unsupported-device": "Device outside the reviewed catalogue",
 };
 
 function Result({ result, labels, configuration }: {
   result: CompatibilityResult; labels: Record<string, string>; configuration: RepairDraft["configuration"];
 }) {
+  const { catalogue, status } = useWorkspaceCatalogue();
   const { matched, conflicting } = explainConstraints(result, configuration);
   const describe = (id: string, value: string) => (labels[id] ?? id) + " " + value;
   const [filter, setFilter] = useState("");
@@ -154,7 +159,7 @@ function Result({ result, labels, configuration }: {
     <p><strong>Next action</strong> {nextStep[result.verdict]}</p>
     {result.evidence.length > 0 && <details className="disclosure">
       <summary>View evidence references</summary>
-      <p className="hint">Synthetic catalogue revision <code translate="no">{catalogue.revisionId}</code>{revision && <> · {revision.date}</>}</p>
+      <p className="hint">Catalogue revision <code translate="no">{catalogue.revisionId}</code>{revision && <> · {revision.date}</>}</p>
       {available.length > 1 && <label>Filter evidence by relevance
         <select value={filterInScope} onChange={event => setFilter(event.target.value)}>
           <option value="">All evidence</option>
@@ -162,19 +167,21 @@ function Result({ result, labels, configuration }: {
         </select>
       </label>}
       <table className="data-table">
-        <caption className="sr-only">Synthetic compatibility evidence</caption>
+        <caption className="sr-only">Compatibility evidence</caption>
         <thead><tr><th scope="col">Source</th><th scope="col">Scope</th></tr></thead>
         <tbody>{shown.map(item => <tr key={item.assertionId}>
           <td>{item.citations.map(citation => <div key={citation.source.id + "/" + citation.locator}>
-            <a target="_blank" rel="noreferrer" href="/demo-evidence.txt"><FileText size={13} aria-hidden />{citation.source.title} · {citation.locator}</a>
+            {status !== "fixture" && /^https:\/\//i.test(citation.source.url)
+              ? <a target="_blank" rel="noreferrer" href={citation.source.url}><FileText size={13} aria-hidden />{citation.source.title} · {citation.locator}</a>
+              : <strong>{citation.source.title} · {citation.locator}</strong>}
             <small>{citation.source.publisher} · {citation.source.edition}</small>
-            <small>Fixture reviewed {item.verifiedOn}</small>
+            <small>Reviewed {item.verifiedOn}</small>
           </div>)}</td>
           <td><strong>{evidenceDisposition[item.disposition]}</strong>
             {item.conditions.map(field => <small key={field.fieldId}>{labels[field.fieldId] ?? field.fieldId}: evidence requires {field.value} · entered {configuration[field.fieldId] || "unknown"}</small>)}</td>
         </tr>)}</tbody>
       </table>
     </details>}
-    <p className="hint">Simulated evidence only. This does not establish fit, condition or availability for any real part.</p>
+    {status === "fixture" && <p className="hint">Simulated evidence only. This does not establish fit, condition or availability for any real part.</p>}
   </div>;
 }

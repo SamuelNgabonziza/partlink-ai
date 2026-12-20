@@ -1,7 +1,7 @@
 import type { CompatibilityQuery } from "../compatibility/engine.ts";
 import { createPartGraph } from "../compatibility/part-graph.ts";
 import type { ReviewOrder } from "../compatibility/part-graph.ts";
-import { catalogue, describeModel } from "./demo-catalogue.ts";
+import { catalogue } from "./demo-catalogue.ts";
 import { parseQuantity } from "./quotation.ts";
 import type { RepairDraft } from "./repair-draft.ts";
 
@@ -32,13 +32,15 @@ export const verdictLabels = {
   "unsupported-device": "Unsupported device",
 } as const;
 
-export function buildEnquiry(draft: RepairDraft): string {
+export function buildEnquiry(draft: RepairDraft, context?: { catalogue: typeof catalogue; date: string; status: string }): string {
   if (!draft.modelId) throw new Error("Confirm a device first.");
   const quantity = parseQuantity(draft.quantity);
-  const result = evaluateDemoFit(draft);
-  const part = catalogue.parts.find(item => item.id === draft.partId);
-  const component = catalogue.components.find(item => item.id === draft.componentId);
-  const model = catalogue.models.find(item => item.id === draft.modelId);
+  const source = context?.catalogue ?? catalogue;
+  const fixture = !context || context.status === "fixture";
+  const result = context ? createPartGraph(source, { asOf: context.date, audience: "public" }).evaluate(draft) : evaluateDemoFit(draft);
+  const part = source.parts.find(item => item.id === draft.partId);
+  const component = source.components.find(item => item.id === draft.componentId);
+  const model = source.models.find(item => item.id === draft.modelId);
   const fields = model?.fields ?? [];
   const configuration = fields.flatMap(field => {
     const value = draft.configuration[field.id];
@@ -47,11 +49,11 @@ export function buildEnquiry(draft: RepairDraft): string {
   const missing = fields.filter(field => result.missingFields.includes(field.id)).map(field => field.label);
   const confirmed = result.verdict === "documented-compatible";
   const lines = [
-    "SIMULATED PARTLINK ENQUIRY — training only. Do not use to order parts.",
+    fixture ? enquiryBanner : "PARTLINK COMPONENT ENQUIRY",
     "",
-    "Device: " + describeModel(draft.modelId),
+    "Device: " + (model?.name ?? "Uncatalogued device"),
     "Requested component: " + (component?.name ?? "Unspecified"),
-    confirmed && part ? "Documented fixture part: " + part.partNumber : "Exact part: please verify before quoting.",
+    confirmed && part ? (fixture ? "Documented fixture part: " : "Documented part: ") + part.partNumber : "Exact part: please verify before quoting.",
     !confirmed && part ? "Candidate reference only: " + part.partNumber : "",
     "Compatibility status: " + verdictLabels[result.verdict],
     "Configuration: " + (configuration.join(", ") || "Not specified"),
@@ -67,8 +69,9 @@ export function buildEnquiry(draft: RepairDraft): string {
 
 export const enquiryBanner = "SIMULATED PARTLINK ENQUIRY — training only. Do not use to order parts.";
 
-export function shareableEnquiry(text: string): string {
+export function shareableEnquiry(text: string, fixture = true): string {
   const trimmed = text.trim();
   if (!trimmed) throw new Error("Generate or enter an enquiry first.");
+  if (!fixture) return trimmed;
   return trimmed.startsWith(enquiryBanner + "\n") ? trimmed : enquiryBanner + "\n\n" + trimmed;
 }

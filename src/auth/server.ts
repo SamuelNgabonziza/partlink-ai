@@ -9,10 +9,12 @@ import { redirect } from "next/navigation";
 import type { Database } from "../database/database.generated";
 import { authConfig, googleCallbackPath, sessionCookieName, sessionCookieOptions } from "./config";
 import { founderPreview, previewSupabaseRequest } from "./founder-preview.mjs";
+import { applicationDestination } from "./destination";
 import { workspaceIdentity } from "./workspace-identity";
 
 const recoveryCookie = "partlink-recovery";
 const googleFlowCookie = "partlink-google-flow";
+const googleNextCookie = "partlink-google-next";
 
 export async function serverAuth(mutable = false) {
   const config = authConfig();
@@ -54,13 +56,19 @@ export async function serverAuth(mutable = false) {
     clearSessionMarker() {
       jar.set("partlink-had-session", "", { ...options, maxAge: 0 });
     },
-    markGoogleFlow(flowId: string) {
+    markGoogleFlow(flowId: string, next: string) {
       jar.set(googleFlowCookie, flowId, { ...options, path: googleCallbackPath, maxAge: 10 * 60 });
+      jar.set(googleNextCookie, applicationDestination(next), { ...options, path: googleCallbackPath, maxAge: 10 * 60 });
     },
     takeGoogleFlow() {
       const flow = jar.get(googleFlowCookie)?.value;
       if (flow) jar.set(googleFlowCookie, "", { ...options, path: googleCallbackPath, maxAge: 0 });
       return flow;
+    },
+    takeGoogleDestination() {
+      const next = jar.get(googleNextCookie)?.value;
+      jar.set(googleNextCookie, "", { ...options, path: googleCallbackPath, maxAge: 0 });
+      return applicationDestination(next);
     },
     async markRecovery(accessToken: string) {
       jar.set(recoveryCookie, recoveryMarker(accessToken), { ...options, maxAge: 10 * 60 });
@@ -124,6 +132,12 @@ export const requireAccount = cache(async () => {
   }
   return { auth, user };
 });
+
+export async function signedInDestination(client: NonNullable<Awaited<ReturnType<typeof serverAuth>>>["client"], user: User, next: string) {
+  const { data, error } = await client.from("profiles").select("display_name").eq("user_id", user.id).maybeSingle();
+  // On a read failure the destination can render its own retry state.
+  return !error && !data?.display_name?.trim() ? "/onboarding?" + new URLSearchParams({ next }) : next;
+}
 
 export async function accountProfile(client: NonNullable<Awaited<ReturnType<typeof serverAuth>>>["client"], user: User) {
   const [profile, roles] = await Promise.all([

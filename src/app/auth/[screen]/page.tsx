@@ -9,7 +9,9 @@ import {
 } from "../../../auth/actions";
 import { googleSignInEnabled } from "../../../auth/config";
 import { confirmationType, linkToken } from "../../../auth/input";
-import { currentAccount, requireAccount } from "../../../auth/server";
+import { founderPreview } from "../../../auth/founder-preview.mjs";
+import { applicationDestination } from "../../../auth/destination";
+import { currentAccount, requireAccount, signedInDestination } from "../../../auth/server";
 import { experienceField } from "../../../auth/profile-fields";
 
 const screenTitles: Record<string, string> = {
@@ -51,20 +53,24 @@ export default async function AuthPage({ params, searchParams }: {
   params: Promise<{ screen: string }>; searchParams: Promise<Query>;
 }) {
   const [{ screen }, query] = await Promise.all([params, searchParams]);
-  if ((screen === "sign-in" || screen === "sign-up") && await currentAccount()) redirect("/account/workspace");
+  const next = applicationDestination(query.next);
+  if (screen === "sign-in" || screen === "sign-up") {
+    const session = await currentAccount();
+    if (session) redirect(await signedInDestination(session.auth.client, session.user, next));
+  }
   switch (screen) {
     case "sign-in": {
       const state = typeof query.state === "string" && Object.hasOwn(signInMessages, query.state)
         ? signInMessages[query.state] : undefined;
       return <AuthShell title="Sign in" description="Access your PartLink AI account. Your device-local work stays on this device.">
         {state && <p role="status" className="auth-message">{state}</p>}
-        {googleSignInEnabled() && <AuthForm sessionChange action={signInWithGoogle} submit="Sign in with Google" pending="Opening Google…"
+        {googleSignInEnabled() && <AuthForm sessionChange action={signInWithGoogle} hidden={{ next }} submit="Sign in with Google" pending="Opening Google…"
           submitArtwork={<Image src="/brand/google-sign-in.png" alt="" width={180} height={40} unoptimized />} />}
-        <AuthForm sessionChange action={signIn} fields={[email, password]} submit="Sign in" pending="Signing in…" />
-        <div className="auth-links">
+        <AuthForm sessionChange action={signIn} hidden={{ next }} fields={[email, password]} submit="Sign in" pending="Signing in…" />
+        {!founderPreview(process.env) && <div className="auth-links">
           <Link href="/auth/forgot">Forgot password?</Link>
           <Link href="/auth/sign-up">Create an account</Link>
-        </div>
+        </div>}
       </AuthShell>;
     }
     case "sign-up":

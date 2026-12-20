@@ -11,7 +11,7 @@ import { RepairAssistant } from "../../components/repair-assistant";
 import "../account/catalogue/catalogue.css";
 import "./assistant.css";
 
-export const metadata = { title: "Repair assistant | PartLink AI", robots: { index: false, follow: false } };
+export const metadata = { title: "PartLink AI Assistant", robots: { index: false, follow: false } };
 
 export default async function AssistantPage() {
   const account = await currentAccount();
@@ -28,7 +28,7 @@ export default async function AssistantPage() {
       <div className="actions">{identity ? <ProfileMenu identity={identity} /> :
         <Link href="/auth/sign-in" prefetch={false}>Sign in</Link>}<AppearanceToggle /></div>
     </header>
-    <main className="content catalogue-content" id="assistant-main" tabIndex={-1}>
+    <main className="content catalogue-content chat-main" id="assistant-main" tabIndex={-1}>
       {owner ? <><VerifiedSessionNotice owner={owner} /><CataloguePrivacy owner={owner}>{assistant}</CataloguePrivacy></> : assistant}
     </main>
   </>;

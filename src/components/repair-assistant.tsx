@@ -1,38 +1,156 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Calculator, Compass, RotateCcw, Search } from "lucide-react";
+import { ArrowUp, Calculator, Menu, Plus } from "lucide-react";
+import Image from "next/image";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { AssistantInput, AssistantResult, Task } from "../assistant/contracts";
 import { readBrowserRanking } from "./use-part-adapt";
 import { formatMoney } from "../workflow/quotation";
 import type { Currency } from "../workflow/quotation";
-import { Feedback, Panel } from "./ui";
+import { Feedback } from "./ui";
 import { AssistantMarketplaceResults } from "./assistant-marketplace-results";
 
-const stages: { task: Task; label: string }[] = [
-  { task: "identify", label: "Identify device" }, { task: "catalogue", label: "Find parts" },
-  { task: "compatibility", label: "Check fit" }, { task: "alternatives", label: "Find alternatives" },
-  { task: "offers", label: "Compare offers" }, { task: "estimate", label: "Estimate costs" },
-];
 const pretty = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).replaceAll("-", " ");
 const example = "I can’t click with the touchpad on my Arcfield A14";
+
+type ChatTurn = { question: string; summary?: string | undefined; attribution?: string | undefined };
+type SavedChat = {
+  id: string; title: string; turns: ChatTurn[];
+  conversation?: AssistantInput["conversation"]; marketplace?: AssistantInput["marketplaceContext"];
+};
 
 type Selection = Pick<AssistantInput, "modelId" | "partId" | "privatePartId" | "configuration" | "requestId" | "category">;
 export function RepairAssistant({ owner, training, modelConsentAvailable }: { owner: string | undefined; training: boolean; modelConsentAvailable: boolean }) {
   const [message, setMessage] = useState("");
   const [selection, setSelection] = useState<Selection>({});
   const [contextLabel, setContextLabel] = useState("");
-  const [recent, setRecent] = useState<{ question: string; summary: string }[]>([]);
+  const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const [history, setHistory] = useState<SavedChat[]>([]);
+  const [chatId, setChatId] = useState("");
+  const [drawer, setDrawer] = useState(false);
+  const [attachment, setAttachment] = useState<File>();
+  const [preview, setPreview] = useState("");
+  const [attachmentMenu, setAttachmentMenu] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const storageKey = "partlink.chat.tab.v1." + (owner ?? "guest");
+  const attachmentRequest = useRef<AbortController | null>(null);
   const conversation = useRef<AssistantInput["conversation"]>(undefined);
   const marketplaceContext = useRef<AssistantInput["marketplaceContext"]>(undefined);
   const [publicConsent, setPublicConsent] = useState(false);
   const [result, setResult] = useState<AssistantResult>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const [useRanking, setUseRanking] = useState(false);
+  const [pendingText, setPendingText] = useState("");
+
   const active = useRef<AbortController | null>(null);
-  useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => () => { active.current?.abort(); attachmentRequest.current?.abort(); }, []);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      try {
+        const raw = sessionStorage.getItem(storageKey);
+        if (raw && raw.length < 120_000) {
+          const saved: SavedChat[] = JSON.parse(raw);
+          if (Array.isArray(saved)) setHistory(saved.slice(0, 12));
+        }
+      } catch { /* History remains available for this page. */ }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [storageKey]);
+  useEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+  }, [turns, result, pending]);
+  useEffect(() => {
+    if (!attachment) return;
+    const url = URL.createObjectURL(attachment);
+    const frame = requestAnimationFrame(() => setPreview(url));
+    return () => { cancelAnimationFrame(frame); URL.revokeObjectURL(url); };
+  }, [attachment]);
+
+  function saveHistory(next: SavedChat[]) {
+    const bounded = next.slice(0, 12);
+    setHistory(bounded);
+    try { sessionStorage.setItem(storageKey, JSON.stringify(bounded)); } catch { /* Keep this page usable. */ }
+  }
+
+  function selectChat(chat: SavedChat) {
+    clear();
+    setChatId(chat.id);
+    setTurns(chat.turns);
+    conversation.current = chat.conversation;
+    marketplaceContext.current = chat.marketplace;
+    setDrawer(false);
+  }
+
+  async function readAttachment() {
+    if (!attachment || attachmentRequest.current) return;
+    const controller = new AbortController();
+    attachmentRequest.current = controller;
+    setScanning(true); setError("");
+    try {
+      const tools = await import("../workflow/ocr.ts");
+      const bitmap = await tools.decodeLabel(attachment);
+      const canvas = document.createElement("canvas");
+      try { tools.drawCrop(bitmap, { left: 0, right: 0, top: 0, bottom: 0 }, canvas); }
+      finally { bitmap.close(); }
+      const scan = await tools.recogniseLabel(canvas, controller.signal, result => result.confidence < 65);
+      if (controller.signal.aborted) return;
+      const { extractLabelIdentifiers } = await import("../workflow/identification.ts");
+      const { model, part } = extractLabelIdentifiers(scan.text);
+      if (!model && !part) throw new Error("No model or part identifier was read. Try a closer photo or type it.");
+      if (!controller.signal.aborted) setMessage([message.trim(), model && "Model: " + model, part && "Part: " + part].filter(Boolean).join(" ").slice(0, 640));
+    } catch (issue) {
+      if (!controller.signal.aborted) setError(issue instanceof Error ? issue.message : "The image could not be read.");
+    } finally {
+      if (attachmentRequest.current === controller) { attachmentRequest.current = null; setScanning(false); }
+    }
+  }
+  async function ask(task?: Task, next: Selection = selection, estimate?: AssistantInput["estimate"], override?: string) {
+    if (active.current) return;
+    const text = (override ?? (message.trim() || (task ? turns.at(-1)?.question : "")) ?? "").trim();
+    if (!text) { setError("Enter a repair problem or choose an example to begin."); return; }
+    const id = chatId || crypto.randomUUID();
+    setChatId(id);
+    const controller = new AbortController();
+    active.current = controller;
+    setError("");
+    setPending(true);
+    setPendingText(task ? "" : text);
+    try {
+      const preferences = owner ? readBrowserRanking(owner) : undefined;
+      const ranking = preferences?.enabled ? { ...preferences, enabled: true as const } : undefined;
+      const response = await fetch("/api/assistant", { method: "POST", signal: controller.signal,
+        headers: { "Content-Type": "application/json", ...(owner ? { "X-PartLink-Account": owner } : {}) },
+        body: JSON.stringify({ ...next, message: text, task, estimate, ranking, conversation: conversation.current,
+          marketplaceContext: task ? undefined : marketplaceContext.current, sharePublicMarketplaceQuestion: publicConsent || undefined,
+        } satisfies AssistantInput) });
+      const body = await response.json() as { result?: AssistantResult; error?: string };
+      if (controller.signal.aborted) return;
+      if (!response.ok || !body.result) throw new Error(body.error || "The assistant could not complete this step.");
+      setResult(body.result);
+      setSelection(next);
+      const reply = body.result;
+      conversation.current = reply.conversation ?? conversation.current;
+      if (!task) marketplaceContext.current = reply.marketplace?.filters;
+      const attribution = reply.marketplaceMode === "gemini" ? "Gemini" : reply.marketplaceMode === "controlled" ? "Controlled model test" : reply.mode === "local" ? "Local guidance" : "Model-assisted guidance";
+      const entry = { question: text, summary: reply.summary + (reply.followUp ? " " + reply.followUp : ""), attribution };
+      const nextTurns = task && turns.length ? [...turns.slice(0, -1), entry] : [...turns, entry].slice(-20);
+      setTurns(nextTurns);
+      if (!task) setMessage("");
+      const saved = nextTurns.map(item => ({
+        question: item.question,
+        summary: reply.marketplace || reply.conversation ? item.summary?.slice(0, 1600) : undefined,
+        attribution: item.attribution,
+      }));
+      saveHistory([{ id, title: history.find(item => item.id === id)?.title ?? nextTurns[0]!.question.slice(0, 65),
+        turns: saved, conversation: conversation.current, marketplace: marketplaceContext.current }, ...history.filter(item => item.id !== id)]);
+    } catch (issue) {
+      if (!controller.signal.aborted) setError(issue instanceof Error ? issue.message : "The assistant is temporarily unavailable.");
+    } finally { if (active.current === controller) { active.current = null; setPending(false); } }
+  }
+
   const openQuestion = useEffectEvent(() => {
     let question: string | null;
     let draft: string | null;
@@ -52,36 +170,6 @@ export function RepairAssistant({ owner, training, modelConsentAvailable }: { ow
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  async function ask(task?: Task, next: Selection = selection, estimate?: AssistantInput["estimate"], override?: string) {
-    const text = (override ?? message).trim();
-    if (!text) { setError("Enter a repair problem or choose an example to begin."); return; }
-    active.current?.abort();
-    const controller = new AbortController();
-    active.current = controller;
-    setError("");
-    setPending(true);
-    try {
-      const preferences = useRanking ? readBrowserRanking(owner) : undefined;
-      const ranking = preferences?.enabled ? { ...preferences, enabled: true as const } : undefined;
-      const response = await fetch("/api/assistant", { method: "POST", signal: controller.signal,
-        headers: { "Content-Type": "application/json", ...(owner ? { "X-PartLink-Account": owner } : {}) },
-        body: JSON.stringify({ ...next, message: text, task, estimate, ranking, conversation: conversation.current,
-          marketplaceContext: task ? undefined : marketplaceContext.current, sharePublicMarketplaceQuestion: publicConsent || undefined,
-        } satisfies AssistantInput) });
-      const body = await response.json() as { result?: AssistantResult; error?: string };
-      if (controller.signal.aborted) return;
-      if (!response.ok || !body.result) throw new Error(body.error || "The assistant could not complete this step.");
-      setResult(body.result);
-      setSelection(next);
-      const reply = body.result;
-      conversation.current = reply.conversation ?? conversation.current;
-      if (!task) marketplaceContext.current = reply.marketplace?.filters;
-      if (!task) setRecent(previous => [...previous, { question: text, summary: reply.followUp ? reply.summary + " " + reply.followUp : reply.summary }].slice(-4));
-    } catch (issue) {
-      if (!controller.signal.aborted) setError(issue instanceof Error ? issue.message : "The assistant is temporarily unavailable.");
-    } finally { if (active.current === controller) { active.current = null; setPending(false); } }
-  }
-
   function selectDevice(id: string, label: string) {
     setContextLabel(label);
     const next = { ...selection, modelId: id, privatePartId: undefined, configuration: undefined,
@@ -97,42 +185,47 @@ export function RepairAssistant({ owner, training, modelConsentAvailable }: { ow
 
   function clear() {
     active.current?.abort();
-    setPending(false); setSelection({}); setContextLabel(""); setMessage(""); setResult(undefined); setError(""); setRecent([]); conversation.current = undefined; marketplaceContext.current = undefined; setPublicConsent(false);
+    setPending(false); setSelection({}); setContextLabel(""); setMessage(""); setResult(undefined); setError(""); setTurns([]); setChatId(""); conversation.current = undefined; marketplaceContext.current = undefined; setAttachment(undefined); attachmentRequest.current?.abort();
   }
 
   const assessment = result?.compatibility;
   const question = result?.clarification?.question;
-  return <div className="stack repair-assistant">
-    <header className="assistant-heading premium-section-heading">
-      <div><h1>Repair assistant</h1><p>Ask about a repair, a replacement part, or published marketplace offers.</p></div>
-      <Link className="button secondary" href={owner ? "/account/workspace" : "/guest"} prefetch={false}>Open workspace <ArrowRight size={16} aria-hidden /></Link>
+  return <div className="chat-workspace">
+    <header className="chat-header">
+      <button type="button" className="button quiet" aria-label="Conversation history" aria-expanded={drawer} aria-controls="chat-history" onClick={() => setDrawer(!drawer)}><Menu size={20} aria-hidden /></button>
+      <h1>PartLink AI</h1>
+      <button type="button" className="button secondary" onClick={() => { clear(); setDrawer(false); document.getElementById("repair-question")?.focus(); }}>New chat</button>
     </header>
-    <Panel title="How can we help with your repair?" icon={Compass} className="assistant-input">
-      <form className="stack" onSubmit={event => { event.preventDefault(); void ask(); }}>
-        {recent.slice(0, -1).length > 0 && <details className="disclosure">
-          <summary>Earlier in this conversation</summary>
-          <ol>{recent.slice(0, -1).map((turn, index) => <li key={index}><strong>{turn.question}</strong><p>{turn.summary}</p></li>)}</ol>
-        </details>}
-        <label htmlFor="repair-question">Repair problem or part number</label>
-        <textarea id="repair-question" name="repair-question" value={message} onChange={event => setMessage(event.target.value)} required maxLength={640}
-          placeholder="Ask about a repair, part, or marketplace offer" rows={3} aria-describedby="assistant-privacy" />
-        <p className="hint" id="assistant-privacy">Leave out serial numbers, contact details, and passwords. The conversation is kept in this tab.</p>
-        {modelConsentAvailable && <label className="check"><input type="checkbox" checked={publicConsent}
-          onChange={event => setPublicConsent(event.target.checked)} />Use Gemini for public marketplace questions. Google may review and use free-tier prompts to improve its services. Share only public search details.</label>}
-        <div className="actions">
-          <button type="submit" className="button primary" disabled={pending}><Search size={17} aria-hidden />{pending ? "Checking…" : "Get guidance"}</button>
-          {training && <button type="button" className="button quiet" disabled={pending} onClick={() => { setContextLabel(""); setMessage(example); void ask(undefined, {}, undefined, example); }}>Try a synthetic example</button>}
-          {(message || result) && <button type="button" className="button quiet" onClick={clear}><RotateCcw size={15} aria-hidden />Start over</button>}
-        </div>
-        <details className="disclosure"><summary>Personalization</summary>
-          <label className="check"><input type="checkbox" checked={useRanking} onChange={event => setUseRanking(event.target.checked)} />Use my enabled PartAdapt preferences from this browser</label>
-          <p className="hint">This sends the enabled preferences and confirmed feedback for the current workspace to PartLink for this request. Change or reset them in workspace settings.</p>
-        </details>
-      </form>
-    </Panel>
-    {error && <Feedback error>{error}</Feedback>}
-    {result && <>
-      <Panel title={result.label} className="assistant-result" icon={Compass}>
+    <div className="chat-body" data-history-open={drawer}>
+      {drawer && <aside id="chat-history" className="chat-history" aria-label="Conversation history">
+        <p className="hint">History stays in this browser tab for this account. It is cleared when the tab closes.</p>
+        <ul>{history.map(chat => <li key={chat.id}>
+          <button className="button quiet" type="button" aria-current={chat.id === chatId ? "true" : undefined} onClick={() => selectChat(chat)}>{chat.title}</button>
+          <div className="actions">
+            <button className="button quiet" type="button" aria-label={"Rename " + chat.title} onClick={() => {
+              const title = window.prompt("Name this conversation", chat.title)?.trim().slice(0, 65);
+              if (title) saveHistory(history.map(item => item.id === chat.id ? { ...item, title } : item));
+            }}>Rename</button>
+            <button className="button quiet" type="button" aria-label={"Delete " + chat.title} onClick={() => {
+              if (window.confirm("Delete this conversation from this tab?")) {
+                if (chat.id === chatId) clear();
+                saveHistory(history.filter(item => item.id !== chat.id));
+              }
+            }}>Delete</button>
+          </div>
+        </li>)}</ul>
+        {!history.length && <p>No conversations in this tab yet.</p>}
+      </aside>}
+      <div className="chat-timeline" ref={scroller} tabIndex={0} aria-label="Conversation">
+        {!turns.length && !pending && <p className="chat-welcome">Ask about repairs, part compatibility, or equipment on the marketplace.</p>}
+        {turns.map((turn, index) => <div className="chat-turn" key={index}>
+          <p className="chat-user">{turn.question}</p>
+          {(index !== turns.length - 1 || !result) && <div className="chat-reply">
+            {turn.attribution && <span className="assistant-badge">{turn.attribution}</span>}
+            <p>{turn.summary ?? "This detailed reply was kept in the original page only."}</p>
+          </div>}
+        </div>)}
+        {result && <article className="chat-reply" aria-label="PartLink AI response">
         <div className="stack" aria-live="polite">
           <div className="actions"><span className="assistant-badge">{result.marketplaceMode === "controlled" ? "Controlled model test" : result.marketplaceMode === "gemini" ? "Gemini-assisted marketplace" : result.mode === "local" ? "Local guidance" : "Model-assisted guidance"}</span>
             {contextLabel && <span className="assistant-context">Selection · {contextLabel}</span>}</div>
@@ -191,12 +284,49 @@ export function RepairAssistant({ owner, training, modelConsentAvailable }: { ow
             {action.label}{action.confirmation && <small>Approval in PartRadar</small>}
           </Link>)}</div>
         </div>
-      </Panel>
-      <nav className="actions assistant-stages" aria-label="Assistant steps">{stages.map(stage => <button type="button" key={stage.task}
-        className="button secondary" aria-pressed={result.task === stage.task} disabled={pending} onClick={() => void ask(stage.task)}>{stage.label}</button>)}</nav>
-    </>}
-    {(result || message) && <EstimateForm pending={pending} onEstimate={data => void ask("estimate", selection, data)} />}
-
+      </article>}
+      {result?.task === "estimate" && !result.estimate && <EstimateForm pending={pending} onEstimate={data => void ask("estimate", selection, data)} />}
+      {pending && pendingText && <p className="chat-user chat-pending-user">{pendingText}</p>}
+      {pending && <p role="status" className="chat-reply">PartLink AI is working…</p>}
+      {error && <Feedback error>{error}</Feedback>}
+      </div>
+    </div>
+    <form className="chat-composer" onSubmit={event => { event.preventDefault(); void ask(); }}>
+      {modelConsentAvailable && <details className="chat-consent"><summary>{publicConsent ? "Gemini enabled for public searches" : "AI processing preferences"}</summary>
+        <label className="check"><input type="checkbox" checked={publicConsent} onChange={event => setPublicConsent(event.target.checked)} />
+          Use Gemini for public marketplace searches. Google may review and use free-tier prompts to improve its services. Share public search details only.</label>
+      </details>}
+      {attachment && <div className="chat-attachment">
+        {preview && <Image src={preview} width={56} height={56} unoptimized alt="Selected label preview" />}
+        <span>{attachment.name}</span>
+        <button className="button secondary" type="button" disabled={scanning} onClick={() => void readAttachment()}>{scanning ? "Reading…" : "Read label on this device"}</button>
+        <button className="button quiet" type="button" onClick={() => { attachmentRequest.current?.abort(); setAttachment(undefined); setPreview(""); }}>Remove</button>
+      </div>}
+      {attachmentMenu && <div className="chat-attachment-menu">
+        <button type="button" className="button secondary" onClick={() => fileInput.current?.click()}>Select label image</button>
+        <p className="hint">PNG, JPEG or WebP, up to 8 MB. Images stay on this device. PDF and document reading is unavailable.</p>
+      </div>}
+      <input type="file" accept="image/png,image/jpeg,image/webp" hidden ref={fileInput} onChange={event => {
+        const file = event.target.files?.[0]; event.target.value = "";
+        if (!file) return;
+        if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) {
+          setError("Choose a PNG, JPEG or WebP image up to 8 MB."); return;
+        }
+        attachmentRequest.current?.abort(); setPreview(""); setAttachment(file); setAttachmentMenu(false); setError("");
+      }} />
+      <div className="chat-input-row">
+        <button type="button" className="button quiet" aria-label="Add attachment" aria-expanded={attachmentMenu} onClick={() => setAttachmentMenu(!attachmentMenu)}><Plus size={19} aria-hidden /></button>
+        <label htmlFor="repair-question" className="sr-only">Message PartLink AI</label>
+        <textarea id="repair-question" name="repair-question" value={message} onChange={event => setMessage(event.target.value)} maxLength={640}
+          placeholder="Message PartLink AI" rows={2} onKeyDown={event => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) {
+              event.preventDefault(); if (message.trim()) void ask();
+            }
+          }} />
+        <button type="submit" className="button primary" aria-label="Send message" disabled={pending || !message.trim()}><ArrowUp size={21} aria-hidden /></button>
+      </div>
+      {training && <button type="button" className="button quiet" disabled={pending} onClick={() => void ask(undefined, {}, undefined, example)}>Try a synthetic example</button>}
+    </form>
   </div>;
 }
 

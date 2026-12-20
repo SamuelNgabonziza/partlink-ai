@@ -287,11 +287,16 @@ export function RepairWorkspace({ data: savedData, error, update, account, accou
           <button type="button" onClick={() => navigate(id)}
             aria-current={view === id ? "page" : undefined}><Icon size={19} aria-hidden />
             <span>{label}</span></button>
-          {id === "dashboard" && <Link href="/assistant" prefetch={false}><Compass size={19} aria-hidden /> <span>Assistant</span></Link>}
+          {id === "dashboard" && <Link href="/assistant" prefetch={false}><Compass size={19} aria-hidden /> <span>PartLink AI</span></Link>}
           {id === "job" && (account?.canSource || account?.canSupply) &&
             <Link href="/account/sourcing" prefetch={false}><Radar size={19} aria-hidden /> <span>{account.canSource ? "Sourcing" : "Inbox"}</span></Link>}
         </div>)}
         <Link href="/supplier-offers" prefetch={false}><Store size={19} aria-hidden /> <span>Marketplace</span></Link>
+        {account && <>
+          <Link href="/account/quotations" prefetch={false}>Quotations</Link>
+          <Link href="/account/orders" prefetch={false}>Orders</Link>
+          {account.canSupply && <Link href="/account/supplier/inventory" prefetch={false}>Supplier inventory</Link>}
+        </>}
       </nav>
       <p className="sidebar-foot">Identify. Verify. Source. Repair.</p>
     </aside>
@@ -311,7 +316,7 @@ export function RepairWorkspace({ data: savedData, error, update, account, accou
           ...(account ? [{ label: "Private catalogue", keywords: "parts imports", href: "/account/catalogue" }] : []),
           ...(account?.canSource ? [{ label: "Supplier sourcing", keywords: "requests offers", href: "/account/sourcing" }] :
             account?.canSupply ? [{ label: "Supplier inbox", keywords: "requests offers", href: "/account/sourcing" }] : []),
-        ]} /><Link href="/about" prefetch={false}>Product site</Link>
+        ]} />{!account && <Link href="/about" prefetch={false}>Product site</Link>}
           {accountMenu || <Link href="/auth/sign-in" prefetch={false}>Sign in</Link>}<AppearanceToggle /></div></header>
       <main id="main-content" tabIndex={-1} className={"content " + (view === "dashboard" ? "overview" : view === "job" ? "workstation-content" : "")}>
         {view !== "dashboard" && view !== "job" && <div className="heading">
@@ -464,7 +469,7 @@ function Dashboard({ account, canSupply, data, ranking, onStart, onOpen, onModul
             {value}</button>)}</div>}
         {status === "fixture" && <p className="hint">Demo catalogue · Synthetic devices, evidence and sample offers</p>}
       </div>
-      <div className="hero-guide">
+      {!account && <div className="hero-guide">
         <Compass size={25} aria-hidden />
         <h2>What you can check</h2>
         <ul>
@@ -472,7 +477,7 @@ function Dashboard({ account, canSupply, data, ranking, onStart, onOpen, onModul
           <li>What fits and what you still need to confirm</li>
           <li>How much the repair could cost</li>
         </ul>
-      </div>
+      </div>}
     </section>
       {completed && <div className="actions">
         <button type="button" className="button secondary" onClick={() => onStart(completed.model, "", false, completed.componentId)}>Start a similar repair</button>

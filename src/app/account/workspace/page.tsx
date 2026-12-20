@@ -23,14 +23,18 @@ export default async function AccountWorkspacePage({ searchParams }: { searchPar
   const identity = workspaceIdentity(user, record.profile.display_name);
   const workspaceLabel = identity.accountType && (identity.accountType !== "Supplier" || record.roles.includes("supplier"))
     ? identity.accountType + " workspace" : "Account workspace";
+  const query = await searchParams;
   const catalogueContext = await readWorkspaceCatalogue();
-  const initialRepair = catalogueContext.status === "fixture" ? readDemoHandoff(await searchParams) : undefined;
+  const initialRepair = catalogueContext.status === "fixture" ? readDemoHandoff(query) : undefined;
   const canSource = record.roles.includes("technician");
   const canSupply = record.roles.includes("supplier") && Boolean(record.supplierProfile);
   const sourcingHistory = canSource ? await readSourcingHistory(auth.client, user.id).catch(() => null) : null;
-  return <AccountWorkspace catalogueContext={catalogueContext} key={user.id + JSON.stringify(initialRepair ?? null)} owner={user.id} account={user.email ?? identity.name} experience={identity.accountType}
+  return <>
+    {query.status === "profile-saved" && <p role="status" className="auth-message">Profile saved.</p>}
+    {query.status === "password-updated" && <p role="status" className="auth-message">Password updated.</p>}
+    <AccountWorkspace catalogueContext={catalogueContext} key={user.id + JSON.stringify(initialRepair ?? null)} owner={user.id} account={user.email ?? identity.name} experience={identity.accountType}
     canSource={canSource} canSupply={canSupply} sourcingHistory={sourcingHistory}
     initialRepair={initialRepair}
     workspaceLabel={workspaceLabel}
-    accountMenu={<ProfileMenu identity={identity} />} />;
+    accountMenu={<ProfileMenu identity={identity} />} /></>;
 }

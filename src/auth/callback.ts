@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { googleSignInEnabled } from "./config";
 import { linkToken } from "./input";
 import { founderPreview } from "./founder-preview.mjs";
-import { serverAuth } from "./server";
+import { dashboardPath } from "./destination";
+import { serverAuth, signedInDestination } from "./server";
 
 export async function finishAuthCallback(request: Request, provider: "email" | "google") {
   const google = provider === "google";
@@ -13,6 +14,7 @@ export async function finishAuthCallback(request: Request, provider: "email" | "
   if (google ? !googleSignInEnabled() : !linkToken(code)) redirect(invalid);
   const auth = await serverAuth(true);
   if (!auth) redirect("/auth/sign-in?state=unavailable");
+  const next = google ? auth.takeGoogleDestination() : dashboardPath;
   const flowId = google ? auth.takeGoogleFlow() : undefined;
   if (!linkToken(code) || (google && !linkToken(flowId))) redirect(invalid);
   let destination = invalid;
@@ -28,7 +30,7 @@ export async function finishAuthCallback(request: Request, provider: "email" | "
         destination = "/auth/reset";
       } else {
         auth.clearRecovery();
-        destination = "/account";
+        destination = data.user ? await signedInDestination(auth.client, data.user, next) : dashboardPath;
       }
     }
   } catch {

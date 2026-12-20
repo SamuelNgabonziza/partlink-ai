@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { founderPreview } from "./founder-preview.mjs";
-import { accountProfile, serverAuth, verifiedUser } from "./server";
+import { applicationDestination, dashboardPath } from "./destination";
+import { accountProfile, serverAuth, signedInDestination, verifiedUser } from "./server";
 import { googleCallbackPath, googleSignInEnabled } from "./config";
 import {
   componentInterest, confirmationType, displayName, emailAddress, experience, formText,
@@ -25,6 +26,7 @@ export async function signIn(_state: FormState, form: FormData): Promise<FormSta
   if (!validPassword(password, 1)) return { error: "Enter your password.", field: "password" };
   const auth = await serverAuth(true);
   if (!auth) return unavailable;
+  let destination = dashboardPath;
   try {
     const { data, error } = await auth.client.auth.signInWithPassword({ email, password });
     if (error || !data.session) {
@@ -41,13 +43,14 @@ export async function signIn(_state: FormState, form: FormData): Promise<FormSta
     if (sessionError || !current.session) return unavailable;
     auth.clearRecovery();
     auth.markSession();
+    if (data.user) destination = await signedInDestination(auth.client, data.user, applicationDestination(form.get("next")));
   } catch {
     return unavailable;
   }
-  redirect("/account");
+  redirect(destination);
 }
 
-export async function signInWithGoogle(): Promise<FormState> {
+export async function signInWithGoogle(_state: FormState, form: FormData): Promise<FormState> {
   if (!googleSignInEnabled()) return googleUnavailable;
   const auth = await serverAuth(true);
   if (!auth) return googleUnavailable;
@@ -60,7 +63,7 @@ export async function signInWithGoogle(): Promise<FormState> {
     if (destination.origin !== auth.supabaseOrigin || destination.pathname !== "/auth/v1/authorize" ||
         destination.username || destination.password || destination.searchParams.get("provider") !== "google" ||
         destination.searchParams.get("redirect_to") !== callback) return googleUnavailable;
-    auth.markGoogleFlow(data.flowId);
+    auth.markGoogleFlow(data.flowId, applicationDestination(form.get("next")));
   } catch {
     return googleUnavailable;
   }
@@ -139,7 +142,7 @@ export async function confirmEmail(_state: FormState, form: FormData): Promise<F
   } catch {
     return unavailable;
   }
-  redirect(type === "recovery" ? "/auth/reset" : "/account");
+  redirect(type === "recovery" ? "/auth/reset" : dashboardPath);
 }
 
 export async function resetPassword(_state: FormState, form: FormData): Promise<FormState> {
@@ -161,7 +164,7 @@ export async function resetPassword(_state: FormState, form: FormData): Promise<
   } catch {
     return unavailable;
   }
-  redirect("/account?state=password-updated");
+  redirect(dashboardPath + "?status=password-updated");
 }
 
 export async function signOut(): Promise<FormState> {
@@ -179,6 +182,7 @@ export async function signOut(): Promise<FormState> {
 }
 
 export async function saveProfile(_state: FormState, form: FormData): Promise<FormState> {
+  if (founderPreview(process.env)) return { error: "This founder Preview is read-only. Your profile was not saved." };
   const name = displayName(formText(form, "display_name"));
   const selected = experience(formText(form, "experience"));
   const interestValue = formText(form, "component_interest");
@@ -219,5 +223,6 @@ export async function saveProfile(_state: FormState, form: FormData): Promise<Fo
     return unavailable;
   }
   for (const path of ["/about", "/guest", "/account", "/account/workspace"]) revalidatePath(path);
-  redirect("/account?state=saved");
+  const next = applicationDestination(form.get("next"));
+  redirect(next === dashboardPath ? dashboardPath + "?status=profile-saved" : next);
 }

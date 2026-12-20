@@ -1,3 +1,4 @@
+import { applicationDestination } from "./auth/destination";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { founderPreview, isSharedMobilePreview } from "./auth/founder-preview.mjs";
@@ -23,7 +24,7 @@ export async function proxy(request: NextRequest) {
     return privateResponse(response);
   }
   const denied = () => privateResponse(request.method === "GET" && !path.startsWith("/api/")
-    ? NextResponse.redirect(new URL("/auth/sign-in?state=required", preview!.origin))
+    ? NextResponse.redirect(new URL("/auth/sign-in?" + new URLSearchParams({ state: "required", next: applicationDestination(path) }), preview!.origin))
     : new NextResponse("Founder sign-in required", { status: 403 }));
   const config = authConfig();
   if (!config || !request.cookies.getAll().some(({ name }) =>

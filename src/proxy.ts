@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { founderPreview, isMobilePreview, sharedProjectRef } from "./auth/founder-preview.mjs";
+import { founderPreview, isSharedMobilePreview } from "./auth/founder-preview.mjs";
 import { authConfig, sessionCookieName, sessionCookieOptions } from "./auth/config";
 
 function privateResponse(response: NextResponse) {
@@ -12,9 +12,7 @@ function privateResponse(response: NextResponse) {
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
   const preview = founderPreview(process.env);
-  const useSharedPreview = isMobilePreview(process.env) &&
-    (process.env.PARTLINK_PREVIEW_SUPABASE_REF === sharedProjectRef ||
-      process.env.PARTLINK_PREVIEW_DATABASE_MODE === "founder-read-only");
+  const useSharedPreview = isSharedMobilePreview(process.env);
   if (useSharedPreview && !preview) return privateResponse(new NextResponse("Preview configuration unavailable", { status: 503 }));
   if (preview && request.nextUrl.origin !== preview.origin) return privateResponse(new NextResponse("Use the configured Preview address", { status: 403 }));
   let response = NextResponse.next({ request });

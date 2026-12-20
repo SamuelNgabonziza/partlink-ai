@@ -6,7 +6,7 @@ if (isMobilePreview(process.env)) {
       process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://" + ref + ".supabase.co" ||
       !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.startsWith("sb_publishable_") ||
       !process.env.PARTLINK_PREVIEW_QUOTA_SECRET?.startsWith("sb_secret_") ||
-      !process.env.PARTLINK_AUTH_ORIGIN ||
+      (ref !== sharedProjectRef && !process.env.PARTLINK_AUTH_ORIGIN) ||
       process.env.PARTLINK_MARKETPLACE_GEMINI !== "free-approved" || !process.env.GEMINI_API_KEY) {
     throw new Error("Mobile Preview requires branch-scoped Supabase and Gemini settings and an explicit founder read-only gate for the shared database.");
   }

@@ -1,4 +1,5 @@
 import "server-only";
+import { configuredAuthOrigin } from "./founder-preview.mjs";
 
 export const googleCallbackPath = "/auth/callback/google";
 
@@ -12,7 +13,9 @@ export function authConfig() {
   if (!value || !key || !/^sb_publishable_[a-zA-Z0-9_-]+$/.test(key)) return;
   try {
     const url = new URL(value);
-    const origin = new URL(process.env.PARTLINK_AUTH_ORIGIN || "http://127.0.0.1:3000");
+    const configured = configuredAuthOrigin(process.env);
+    if (!configured) return;
+    const origin = new URL(configured);
     if (![url, origin].every(allowedOrigin)) return;
     return { url: url.origin, key, origin: origin.origin };
   } catch {

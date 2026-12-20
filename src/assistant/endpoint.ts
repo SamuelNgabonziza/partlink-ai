@@ -1,4 +1,5 @@
 import { isIP } from "node:net";
+import { configuredAuthOrigin } from "../auth/founder-preview.mjs";
 
 export const maxAssistantBytes = 12_288;
 
@@ -57,7 +58,8 @@ function boundedFields(value: unknown) {
 }
 
 export function expectedOrigin() {
-  const configured = process.env.PARTLINK_AUTH_ORIGIN || "http://127.0.0.1:3000";
+  const configured = configuredAuthOrigin(process.env);
+  if (!configured) return null;
   try {
     const url = new URL(configured);
     return url.origin;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { founderPreview, previewSupabaseRequest } from "../src/auth/founder-preview.mjs";
+import { configuredAuthOrigin, founderPreview, previewSupabaseRequest } from "../src/auth/founder-preview.mjs";
 
 const env = {
   VERCEL_ENV: "preview",
@@ -8,21 +8,31 @@ const env = {
   PARTLINK_PREVIEW_DATABASE_MODE: "founder-read-only",
   PARTLINK_PREVIEW_SUPABASE_REF: "zfbetdpwvkszwslmcrgp",
   NEXT_PUBLIC_SUPABASE_URL: "https://zfbetdpwvkszwslmcrgp.supabase.co",
-  PARTLINK_AUTH_ORIGIN: "https://example-test.vercel.app",
+  VERCEL_BRANCH_URL: "example-test-git-mobile.vercel.app",
   PARTLINK_PREVIEW_FOUNDER_ID: "00000000-0000-4000-8000-000000000001",
 };
 
 test("shared founder access is limited to the exact Preview configuration", () => {
-  assert.deepEqual(founderPreview(env), { origin: env.PARTLINK_AUTH_ORIGIN, owner: env.PARTLINK_PREVIEW_FOUNDER_ID });
+  assert.deepEqual(founderPreview(env), { origin: "https://" + env.VERCEL_BRANCH_URL, owner: env.PARTLINK_PREVIEW_FOUNDER_ID });
   for (const [key, value] of Object.entries({
     VERCEL_ENV: "production",
     VERCEL_GIT_COMMIT_REF: "main",
     PARTLINK_PREVIEW_DATABASE_MODE: "",
     PARTLINK_PREVIEW_SUPABASE_REF: "",
     NEXT_PUBLIC_SUPABASE_URL: "https://another.supabase.co",
-    PARTLINK_AUTH_ORIGIN: "https://example-test.vercel.app/path",
+    VERCEL_BRANCH_URL: "example-test-git-mobile.vercel.app/path",
     PARTLINK_PREVIEW_FOUNDER_ID: "",
   })) assert.equal(founderPreview({ ...env, [key]: value }), undefined, key);
+});
+
+test("founder origin only comes from the system hostname and is shared by auth and the assistant", () => {
+  const manual = "https://other-configured.vercel.app";
+  assert.equal(configuredAuthOrigin({ ...env, PARTLINK_AUTH_ORIGIN: manual }), "https://" + env.VERCEL_BRANCH_URL);
+  for (const host of ["", "https://example.vercel.app", "example.vercel.app:443", "example.vercel.app.other.test", "example.vercel.app@other.test"]) {
+    assert.equal(configuredAuthOrigin({ ...env, VERCEL_BRANCH_URL: host, PARTLINK_AUTH_ORIGIN: manual }), undefined);
+  }
+  assert.equal(configuredAuthOrigin({ ...env, VERCEL_ENV: "production", PARTLINK_AUTH_ORIGIN: manual }), manual);
+  assert.equal(configuredAuthOrigin({ VERCEL_BRANCH_URL: env.VERCEL_BRANCH_URL }), "http://127.0.0.1:3000");
 });
 
 test("Preview permits sign-in and authorized reads while denying data writes", () => {

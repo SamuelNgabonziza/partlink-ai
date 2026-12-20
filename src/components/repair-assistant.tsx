@@ -118,7 +118,7 @@ export function RepairAssistant({ owner, training, modelConsentAvailable }: { ow
           placeholder="Ask about a repair, part, or marketplace offer" rows={3} aria-describedby="assistant-privacy" />
         <p className="hint" id="assistant-privacy">Leave out serial numbers, contact details, and passwords. The conversation is kept in this tab.</p>
         {modelConsentAvailable && <label className="check"><input type="checkbox" checked={publicConsent}
-          onChange={event => setPublicConsent(event.target.checked)} />Use Gemini for this public marketplace conversation. Google receives the marketplace question and public filters. Keep private information out of the question.</label>}
+          onChange={event => setPublicConsent(event.target.checked)} />Use Gemini for public marketplace questions. Google may review and use free-tier prompts to improve its services. Share only public search details.</label>}
         <div className="actions">
           <button type="submit" className="button primary" disabled={pending}><Search size={17} aria-hidden />{pending ? "Checking…" : "Get guidance"}</button>
           {training && <button type="button" className="button quiet" disabled={pending} onClick={() => { setContextLabel(""); setMessage(example); void ask(undefined, {}, undefined, example); }}>Try a synthetic example</button>}

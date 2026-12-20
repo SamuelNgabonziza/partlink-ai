@@ -76,7 +76,7 @@ test("a verified supplier publishes a reviewed offer, a technician can draft a r
     }
     if (assistant) {
       await assistant.goto("/assistant");
-      await assistant.getByRole("checkbox", { name: /Use Gemini for this public marketplace/ }).check();
+      await assistant.getByRole("checkbox", { name: /Use Gemini for public marketplace questions/ }).check();
       await browse("Find me LOCAL-MKT-12C on the marketplace.");
       await expect(assistant.getByText("Controlled model test", { exact: true })).toBeVisible();
       const card = assistant.getByRole("link", { name: "Synthetic market keyboard" });

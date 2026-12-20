@@ -28,7 +28,7 @@ export async function guideMarketplace(input: AssistantInput, read: ReadMarketpl
   const prior = input.marketplaceContext;
   const canUseModel = model && input.sharePublicMarketplaceQuestion && !input.privatePartId && !input.requestId && !input.estimate &&
     publicSearchText(input.message) && Object.values(prior ?? {}).every(value => value === undefined || publicSearchText(value));
-  const plan = canUseModel ? await optionalInference(deadline => model.plan({ question: input.message, prior }, deadline), signal, 1900) : null;
+  const plan = canUseModel ? await optionalInference(deadline => model.plan({ question: input.message, prior }, deadline), signal, 6500) : null;
   signal.throwIfAborted();
   const filters = resolveMarketplaceFilters(input.message, prior, plan?.filters);
   const context = marketplaceContext.safeParse(filters);
@@ -44,16 +44,19 @@ export async function guideMarketplace(input: AssistantInput, read: ReadMarketpl
       offers: [], highlights: [], comparison: false } };
   }
 
-  const result = plan && model ? await optionalInference(deadline => model.explain(plan, search.offers, filters, deadline), signal, 1750) : null;
+  const result = plan && model ? await optionalInference(deadline => model.explain(plan, search.offers, filters, deadline), signal, 6000) : null;
   const highlights = result ? validHighlights(search.offers, filters, result.highlights) : [];
-  const explanationVerified = result && highlights.length === result.highlights.length &&
-    (search.offers.length === 0 || highlights.length > 0);
-  const comparison = /\b(?:compare|comparison|cheaper|cheapest|by price|prices)\b/i.test(input.message);
+  const explanationVerified = result && (search.offers.length === 0 || highlights.length > 0);
+  const comparison = /\b(?:compare|comparison|cheaper|cheapest|by price|prices|recommend|which one)\b/i.test(input.message);
+  const contact = /\b(?:supplies it|contact (?:them|the supplier))\b/i.test(input.message);
+  const summary = marketplaceSummary(search.offers, filters) + (contact && search.offers.length
+    ? " Open the supplier profile from the offer. If the listing accepts quotation requests, open the listing to contact the supplier through PartLink." : "");
   const followUp = explanationVerified && result.next === "ask-budget" && !filters.max
     ? "What currency and maximum budget should I use?"
     : explanationVerified && result.next === "ask-location" && !filters.location ? "Is there a town or country you want to search?" : undefined;
   return { ...base, mode: explanationVerified && model?.kind === "live" ? "model-guidance" : "local",
     marketplaceMode: explanationVerified ? (model?.kind === "live" ? "gemini" : "controlled") : "local",
-    summary: marketplaceSummary(search.offers, filters), actions, followUp,
+    marketplaceModelId: explanationVerified && model?.kind === "live" ? plan?.modelId : undefined,
+    summary, actions, followUp,
     marketplace: { filters, offers: search.offers, highlights: explanationVerified ? highlights : [], comparison } };
 }

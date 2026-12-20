@@ -16,7 +16,7 @@ const modelEnvelope = parts => Response.json({ candidates: [{ finishReason: "STO
 test("official Gemini request loop carries a signed function call and only public facts into its explanation", async () => {
   const calls = [];
   const model = configuredMarketplaceModel({ PARTLINK_MARKETPLACE_GEMINI: "free-approved", GEMINI_API_KEY: "test-only" }, async (url, init) => {
-    assert.match(url, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.1-flash-lite:generateContent$/);
+    assert.match(url, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/);
     assert.equal(init.headers["x-goog-api-key"], "test-only");
     const body = JSON.parse(init.body);
     calls.push(body);
@@ -32,7 +32,7 @@ test("official Gemini request loop carries a signed function call and only publi
     assert.equal(body.contents[1].parts[0].thoughtSignature, "signature-from-test-model");
     const response = body.contents[2].parts[0].functionResponse;
     assert.equal(response.id, "call-1");
-    assert.deepEqual(response.response, { offers: [{ index: 0, priceMinor: 125_000, currency: "UGX", inStock: true }], currency: "UGX", budget: "150000" });
+    assert.deepEqual(response.response, { offers: [{ index: 0, priceMinor: 125_000, currency: "UGX", inStock: true, allowedReasons: ["within-budget", "reported-in-stock"] }], currency: "UGX", budget: "150000" });
     assert.equal(JSON.stringify(body).includes("private fixture"), false);
     assert.equal(JSON.stringify(body).includes("Synthetic public supplier"), false);
     return modelEnvelope([{ text: JSON.stringify({ highlights: [{ index: 0, reason: "within-budget" }], next: "none" }) }]);
@@ -55,6 +55,7 @@ test("budget follow-ups retain the product, respect currency and show an honest 
   assert.equal(resolveMarketplaceFilters("What about USD?", prior).max, undefined);
   assert.equal(resolveMarketplaceFilters("UGX", { q: prior.q, max: "150000" }).max, "150000");
   assert.equal(isMarketplaceQuestion("How do I upload my inventory?", prior), false);
+  assert.equal(isMarketplaceQuestion("Who supplies it, and how can I contact them?", prior), true);
   assert.equal(resolveMarketplaceFilters("Find me DIGITAL-001 on the marketplace.").q, "DIGITAL-001");
   const result = await guideMarketplace({ message: "What about below UGX 110,000?", marketplaceContext: prior },
     async query => { assert.equal(query.q, prior.q); assert.equal(query.max, 110000); return fixtures; }, AbortSignal.timeout(1000));
@@ -88,4 +89,42 @@ test("unsupported directories and a database outage are distinct from an empty s
   assert.match(directory.summary, /does not have a verified technician directory/);
   const result = await guideMarketplace({ message: "Find me a digital multimeter" }, async () => { throw Error("database unavailable"); }, signal);
   assert.match(result.summary, /could not be loaded/);
+});
+
+test("a throttled primary cools down and its verified secondary finishes the same turn within the shared cap", async () => {
+  const requests = [];
+  const model = configuredMarketplaceModel({
+    PARTLINK_MARKETPLACE_GEMINI: "free-approved", PARTLINK_MARKETPLACE_GEMINI_SECONDARY: "gemini-3.1-flash-lite",
+    PARTLINK_MARKETPLACE_GEMINI_DAILY_LIMIT: "3", GEMINI_API_KEY: "test-only",
+  }, async (url, init) => {
+    const primary = url.includes("gemini-3.5-flash-lite");
+    requests.push(primary ? "primary" : "secondary");
+    if (primary) return new Response(null, { status: 429, headers: { "Retry-After": "60" } });
+    if (JSON.parse(init.body).toolConfig.functionCallingConfig.mode === "ANY") {
+      return modelEnvelope([{ functionCall: { name: "search_marketplace", args: { q: "digital multimeter" } } }]);
+    }
+    return modelEnvelope([{ text: JSON.stringify({ highlights: [{ index: 0, reason: "reported-in-stock" }], next: "none" }) }]);
+  });
+  const search = async () => fixtures;
+  const initial = await guideMarketplace({ message: "I need a digital multimeter.", sharePublicMarketplaceQuestion: true }, search, AbortSignal.timeout(2000), model);
+  assert.equal(initial.marketplaceModelId, "gemini-3.1-flash-lite");
+  const capped = await guideMarketplace({ message: "Which one would you recommend?", marketplaceContext: initial.marketplace.filters,
+    sharePublicMarketplaceQuestion: true }, search, AbortSignal.timeout(2000), model);
+  assert.equal(capped.marketplaceMode, "local");
+  assert.deepEqual(requests, ["primary", "secondary", "secondary"]);
+});
+
+test("simultaneous identical public plans share one provider request", async () => {
+  let calls = 0;
+  const model = configuredMarketplaceModel({ PARTLINK_MARKETPLACE_GEMINI: "free-approved", GEMINI_API_KEY: "test-only" }, async () => {
+    calls++;
+    await new Promise(resolve => setTimeout(resolve, 10));
+    return modelEnvelope([{ functionCall: { name: "search_marketplace", args: {} } }]);
+  });
+  const signal = AbortSignal.timeout(1000);
+  const input = { question: "What products are available?", prior: undefined };
+  const plans = await Promise.all([model.plan(input, signal), model.plan(input, signal)]);
+  assert.equal(calls, 1);
+  assert.equal(plans[0].modelId, "gemini-3.5-flash-lite");
+  assert.deepEqual(plans[0], plans[1]);
 });

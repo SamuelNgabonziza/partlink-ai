@@ -21,12 +21,19 @@ const adapter = configuredGuidanceAdapter({
 });
 const engine = createAssistantEngine(adapter ? { adapter } : undefined);
 const fixtureOrigin = process.env.PARTLINK_LOCAL_MARKETPLACE_MODEL === "1" ? assistantLoopbackFixtureOrigin() : undefined;
+const localMarketplace = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(authConfig()?.origin ?? "https://partlink.invalid").hostname);
 const marketplaceModel = fixtureOrigin
   ? configuredMarketplaceModel({ PARTLINK_MARKETPLACE_GEMINI: "free-approved", GEMINI_API_KEY: "controlled-fixture" },
     (_url, init) => fetch(fixtureOrigin + "/partlink-test/marketplace-model", init), "controlled")
-  : configuredMarketplaceModel({ PARTLINK_MARKETPLACE_GEMINI: process.env.PARTLINK_MARKETPLACE_GEMINI,
-    get GEMINI_API_KEY() { return process.env.GEMINI_API_KEY; } });
+  : localMarketplace ? configuredMarketplaceModel({ PARTLINK_MARKETPLACE_GEMINI: process.env.PARTLINK_MARKETPLACE_GEMINI,
+    PARTLINK_MARKETPLACE_GEMINI_MODEL: process.env.PARTLINK_MARKETPLACE_GEMINI_MODEL,
+    PARTLINK_MARKETPLACE_GEMINI_SECONDARY: process.env.PARTLINK_MARKETPLACE_GEMINI_SECONDARY,
+    PARTLINK_MARKETPLACE_GEMINI_DAILY_LIMIT: process.env.PARTLINK_MARKETPLACE_GEMINI_DAILY_LIMIT,
+    get GEMINI_API_KEY() { return process.env.GEMINI_API_KEY; } }, fetch, "live",
+  process.env.PARTLINK_LOCAL_GEMINI_EVIDENCE === "1"
+    ? event => console.info("PartLink Gemini evaluation", JSON.stringify(event)) : undefined) : undefined;
 const limited = makeAssistantLimiter();
+const externalLimit = makeAssistantLimiter();
 const headers = { "Cache-Control": "private, no-store", Vary: "Cookie, X-PartLink-Account", "X-Content-Type-Options": "nosniff" };
 function reply(payload: unknown, status = 200, retry?: number) {
   return Response.json(payload, { status, headers: { ...headers, ...(retry ? { "Retry-After": String(retry) } : {}) } });
@@ -56,10 +63,12 @@ export async function POST(request: Request) {
     const training = assistantTrainingFixturesEnabled();
     let reviewed: ReturnType<typeof readReviewedContext> | undefined;
     const marketplace = !data.task && !data.estimate && !data.requestId && !data.privatePartId && isMarketplaceQuestion(data.message, data.marketplaceContext);
-    const result = await within(marketplace ? guideMarketplace(data, findMarketplaceOffers, deadline, marketplaceModel)
+    const external = marketplace && data.sharePublicMarketplaceQuestion && !externalLimit(accountId ?? clientKey(request), 6) ? marketplaceModel : undefined;
+    const marketplaceDeadline = external ? AbortSignal.any([request.signal, AbortSignal.timeout(16_000)]) : deadline;
+    const result = await within(marketplace ? guideMarketplace(data, findMarketplaceOffers, marketplaceDeadline, external)
       : engine.guide(data, { signal: deadline, ...(account ? { account } : {}), reviewedOnly: !training,
       ...(config && !training ? { reviewed: (signal: AbortSignal) => reviewed ??= readReviewedContext(config.url, { training: false }, signal) } : {}),
-    }), deadline);
+    }), marketplace ? marketplaceDeadline : deadline);
     const validated = assistantOutput.safeParse(result);
     if (!validated.success) return reply({ error: "The assistant could not verify its response. Use the repair workspace." }, 502);
     return reply({ result: validated.data });

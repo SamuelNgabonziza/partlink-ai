@@ -6,9 +6,9 @@ export type ReadMarketplace = (query: ReturnType<typeof marketplaceSearch>["quer
 
 export function isMarketplaceQuestion(message: string, context?: MarketplaceContext) {
   const text = message.toLowerCase();
-  if (/\b(?:how (?:do|can|to)|why (?:is|are)|my order|my listing|upload|import|repair estimate|repair costs?)\b/.test(text)) return false;
-  return /\b(?:marketplace|published offers|who (?:sells|stocks)|where (?:can i |to )?(?:buy|source)|find me|recommended equipment|afford|compare (?:these |the )?(?:products|listings|prices)|(?:technician|manufacturer|producer) (?:near|directory)|(?:find|buy|browse|search for|show me) (?:an? |some |all )?(?:products|equipment|suppliers?|multimeters?|technicians?|manufacturers?|producers?)|find suppliers)\b/.test(text)
-    || Boolean(context && /\b(?:ugx|kes|usd|shillings|budget|cheaper|cheapest|under|price|how much|compare|in stock|new|used|refurbished|near|what about|only|show|those|these|ones)\b/.test(text));
+  if (/\b(?:my order|my listing|upload|import|repair estimate|repair costs?)\b/.test(text)) return false;
+  return /\b(?:marketplace|published offers|(?:products|equipment) (?:are )?available|who (?:sells|stocks)|where (?:can i |to )?(?:buy|source)|find me|recommended equipment|afford|compare (?:these |the )?(?:products|listings|prices)|(?:technician|manufacturer|producer) (?:near|directory)|(?:need|want|looking for) (?:an? |some )?(?:digital |analog )?(?:multimeters?|equipment|parts?|components?|oscilloscopes?|soldering stations?)|(?:find|buy|browse|search for|show me) (?:an? |some |all )?(?:products|equipment|suppliers?|multimeters?|technicians?|manufacturers?|producers?)|find suppliers)\b/.test(text)
+    || Boolean(context && /\b(?:ugx|kes|usd|shillings|budget|cheaper|cheapest|under|price|how much|compare|in stock|new|used|refurbished|near|what about|only|show|those|these|ones|which one|recommend|supplies|contact)\b/.test(text));
 }
 
 export function missingDirectory(message: string) {
@@ -26,7 +26,7 @@ function explicitLimits(message: string) {
 
 export function resolveMarketplaceFilters(message: string, prior: MarketplaceContext = {}, proposed: MarketplaceContext = {}): MarketplaceContext {
   const { currency: explicitCurrency, amount } = explicitLimits(message);
-  const newQuery = message.match(/\b(?:find me|look for|search for|show me|find|buy)\s+(?:(?:a|an|some|the)\s+)?([^?.!;]+?)(?:\s+(?:under|below|up to|in stock|near|for under|within)\b|[?.!;]|$)/i)?.[1]?.trim();
+  const newQuery = message.match(/\b(?:find me|look for|looking for|search for|show me|find|buy|i need|i want)\s+(?:(?:a|an|some|the)\s+)?([^?.!;]+?)(?:\s+(?:under|below|up to|in stock|near|for under|within)\b|[?.!;]|$)/i)?.[1]?.trim();
   const subject = newQuery?.replace(/\s+(?:on|in|from)\s+(?:the\s+)?(?:partlink\s+)?marketplace\s*$/i, "");
   const query = subject && !/^(?:products|offers|equipment|suppliers\b.*|cheaper.*|these.*|published.*|anything.*|all.*)$/i.test(subject)
     ? subject.slice(0, 120) : undefined;

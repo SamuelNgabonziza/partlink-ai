@@ -16,7 +16,8 @@ export default async function AssistantPage() {
   const account = await currentAccount();
   const identity = account ? await currentWorkspaceIdentity() : null;
   const owner = account?.user.id;
-  const modelConsentAvailable = process.env.PARTLINK_MARKETPLACE_GEMINI === "free-approved" ||
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(process.env.PARTLINK_AUTH_ORIGIN ?? "http://127.0.0.1:3000").hostname);
+  const modelConsentAvailable = (local && process.env.PARTLINK_MARKETPLACE_GEMINI === "free-approved") ||
     (process.env.PARTLINK_LOCAL_MARKETPLACE_MODEL === "1" && Boolean(assistantLoopbackFixtureOrigin()));
   const assistant = <RepairAssistant owner={owner} training={assistantTrainingFixturesEnabled()} modelConsentAvailable={modelConsentAvailable} />;
   return <>

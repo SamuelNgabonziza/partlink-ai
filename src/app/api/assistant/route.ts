@@ -5,6 +5,7 @@ import { clientKey, containsSensitiveText, EndpointError, expectedOrigin, makeAs
 import { createAssistantEngine } from "../../../assistant/engine";
 import { configuredGuidanceAdapter } from "../../../assistant/gemini";
 import { configuredMarketplaceModel } from "../../../assistant/gemini-marketplace";
+import { previewQuota } from "../../../assistant/preview-quota";
 import { guideMarketplace } from "../../../assistant/marketplace-guide";
 import { isMarketplaceQuestion } from "../../../assistant/marketplace-service";
 import { findMarketplaceOffers } from "../../../database/marketplace";
@@ -21,17 +22,19 @@ const adapter = configuredGuidanceAdapter({
 });
 const engine = createAssistantEngine(adapter ? { adapter } : undefined);
 const fixtureOrigin = process.env.PARTLINK_LOCAL_MARKETPLACE_MODEL === "1" ? assistantLoopbackFixtureOrigin() : undefined;
-const localMarketplace = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(authConfig()?.origin ?? "https://partlink.invalid").hostname);
+const localMarketplace = !process.env.VERCEL_ENV && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(authConfig()?.origin ?? "https://partlink.invalid").hostname);
+const hostedQuota = previewQuota();
 const marketplaceModel = fixtureOrigin
   ? configuredMarketplaceModel({ PARTLINK_MARKETPLACE_GEMINI: "free-approved", GEMINI_API_KEY: "controlled-fixture" },
     (_url, init) => fetch(fixtureOrigin + "/partlink-test/marketplace-model", init), "controlled")
-  : localMarketplace ? configuredMarketplaceModel({ PARTLINK_MARKETPLACE_GEMINI: process.env.PARTLINK_MARKETPLACE_GEMINI,
+  : (localMarketplace || hostedQuota) ? configuredMarketplaceModel({ PARTLINK_MARKETPLACE_GEMINI: process.env.PARTLINK_MARKETPLACE_GEMINI,
     PARTLINK_MARKETPLACE_GEMINI_MODEL: process.env.PARTLINK_MARKETPLACE_GEMINI_MODEL,
     PARTLINK_MARKETPLACE_GEMINI_SECONDARY: process.env.PARTLINK_MARKETPLACE_GEMINI_SECONDARY,
     PARTLINK_MARKETPLACE_GEMINI_DAILY_LIMIT: process.env.PARTLINK_MARKETPLACE_GEMINI_DAILY_LIMIT,
+    PARTLINK_MARKETPLACE_GEMINI_MINUTE_LIMIT: process.env.PARTLINK_MARKETPLACE_GEMINI_MINUTE_LIMIT,
     get GEMINI_API_KEY() { return process.env.GEMINI_API_KEY; } }, fetch, "live",
-  process.env.PARTLINK_LOCAL_GEMINI_EVIDENCE === "1"
-    ? event => console.info("PartLink Gemini evaluation", JSON.stringify(event)) : undefined) : undefined;
+  localMarketplace && process.env.PARTLINK_LOCAL_GEMINI_EVIDENCE === "1"
+    ? event => console.info("PartLink Gemini evaluation", JSON.stringify(event)) : undefined, hostedQuota) : undefined;
 const limited = makeAssistantLimiter();
 const externalLimit = makeAssistantLimiter();
 const headers = { "Cache-Control": "private, no-store", Vary: "Cookie, X-PartLink-Account", "X-Content-Type-Options": "nosniff" };

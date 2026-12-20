@@ -1,3 +1,15 @@
+if (process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "release/mobile-acceptance") {
+  const ref = process.env.PARTLINK_PREVIEW_SUPABASE_REF ?? "";
+  if (!/^[a-z0-9]{20}$/.test(ref) || ref === "zfbetdpwvkszwslmcrgp" ||
+      process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://" + ref + ".supabase.co" ||
+      !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.startsWith("sb_publishable_") ||
+      !process.env.PARTLINK_PREVIEW_QUOTA_SECRET?.startsWith("sb_secret_") ||
+      !process.env.PARTLINK_AUTH_ORIGIN ||
+      process.env.PARTLINK_MARKETPLACE_GEMINI !== "free-approved" || !process.env.GEMINI_API_KEY) {
+    throw new Error("Mobile Preview requires its branch-scoped isolated Supabase and Gemini settings.");
+  }
+}
+
 /** @type {import("next").NextConfig} */
 const config = {
   poweredByHeader: false,

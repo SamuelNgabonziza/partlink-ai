@@ -59,6 +59,20 @@ try {
         const sql = await readFile(new URL(migration, migrationFolder), "utf8");
         await database.begin(async transaction => { await transaction.unsafe(sql).simple(); });
       }
+      const [permissions] = await database`select
+        has_function_privilege('anon', 'public.reserve_marketplace_model_call(integer,integer)', 'EXECUTE') as anon,
+        has_function_privilege('authenticated', 'public.reserve_marketplace_model_call(integer,integer)', 'EXECUTE') as authenticated`;
+      if (permissions.anon || permissions.authenticated) throw new Error("Quota RPC must be restricted to service_role");
+      const peers = postgres({ ...localServer, database: name, max: 5 });
+      try {
+        const reservations = await Promise.all(Array.from({ length: 5 }, () => peers.begin(async tx => {
+          await tx`set local role service_role`;
+          const [row] = await tx`select public.reserve_marketplace_model_call(3, 3) as reserved`;
+          return row.reserved;
+        })));
+        if (reservations.filter(Boolean).length !== 3) throw new Error("Shared model quota did not enforce the cap concurrently");
+      } finally { await peers.end(); }
+      console.log("Shared model quota verified with 5 concurrent requests and 3 grants");
       const results = await database.unsafe(tests).simple();
       if (!results.some(result => Array.isArray(result) && result.some(row => Object.values(row).some(value =>
         typeof value === "string" && value.startsWith("ok 1 - Phase 5B"))))) throw new Error("SQL verification did not complete");

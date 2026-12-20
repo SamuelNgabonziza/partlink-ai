@@ -52,12 +52,14 @@ type ProviderSettings = {
   PARTLINK_MARKETPLACE_GEMINI_MODEL?: string | undefined;
   PARTLINK_MARKETPLACE_GEMINI_SECONDARY?: string | undefined;
   PARTLINK_MARKETPLACE_GEMINI_DAILY_LIMIT?: string | undefined;
+  PARTLINK_MARKETPLACE_GEMINI_MINUTE_LIMIT?: string | undefined;
   GEMINI_API_KEY?: string | undefined;
 };
 type Meter = (event: { model: ModelId; phase: "plan" | "explain"; status: number; functionCalled: boolean }) => void;
 
 export function configuredMarketplaceModel(env: ProviderSettings, fetcher: typeof fetch = fetch,
-  kind: MarketplaceModel["kind"] = "live", meter?: Meter): MarketplaceModel | undefined {
+  kind: MarketplaceModel["kind"] = "live", meter?: Meter,
+  reserve?: (minute: number, daily: number, signal: AbortSignal) => Promise<boolean>): MarketplaceModel | undefined {
   if (env.PARTLINK_MARKETPLACE_GEMINI !== "free-approved") return;
   const key = env.GEMINI_API_KEY?.trim();
   if (!key) return;
@@ -69,6 +71,8 @@ export function configuredMarketplaceModel(env: ProviderSettings, fetcher: typeo
   const perDay = makeAssistantLimiter(86_400_000);
   const requestedLimit = Number(env.PARTLINK_MARKETPLACE_GEMINI_DAILY_LIMIT ?? "12");
   const dailyLimit = Number.isInteger(requestedLimit) && requestedLimit >= 1 ? Math.min(requestedLimit, 30) : 12;
+  const requestedMinute = Number(env.PARTLINK_MARKETPLACE_GEMINI_MINUTE_LIMIT ?? "12");
+  const minuteLimit = Number.isInteger(requestedMinute) && requestedMinute >= 1 ? Math.min(requestedMinute, 15) : 12;
   const cooldown = new Map<ModelId, number>();
   type Content = z.infer<typeof candidate>["candidates"][number]["content"];
   type ProviderReply = { content: Content | null; transient: boolean };
@@ -82,10 +86,12 @@ export function configuredMarketplaceModel(env: ProviderSettings, fetcher: typeo
     const dedupKey = createHash("sha256").update(model).update(payload).digest("hex");
     const existing = inFlight.get(dedupKey);
     if (existing) return existing;
-    if (perMinute("marketplace", 12) || perDay("marketplace", dailyLimit)) return unavailable;
+    if (perMinute("marketplace", minuteLimit) || perDay("marketplace", dailyLimit)) return unavailable;
     const request = (async (): Promise<ProviderReply> => {
       let status = 0;
       let functionCalled = false;
+      if (reserve && !(await reserve(minuteLimit, dailyLimit, signal))) return unavailable;
+      if (signal.aborted) return unavailable;
       try {
         const response = await fetcher(endpoint(model), { method: "POST", cache: "no-store", redirect: "error", signal,
           headers: { "Content-Type": "application/json", "x-goog-api-key": key! }, body: payload });

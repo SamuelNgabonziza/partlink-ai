@@ -115,7 +115,7 @@ export async function recogniseLabel(canvas: HTMLCanvasElement, signal: AbortSig
     deadline.throwIfAborted();
     const origin = window.location.origin;
     const activeWorker = await createWorker("eng", OEM.LSTM_ONLY, {
-      workerPath: origin + "/ocr/worker.min.js",
+      workerPath: origin + "/ocr/worker-bootstrap.js",
       corePath: origin + "/ocr",
       langPath: origin + "/ocr",
       workerBlobURL: false,

@@ -10,6 +10,7 @@ const language = dirname(require.resolve("@tesseract.js-data/eng"));
 const target = fileURLToPath(new URL("../public/ocr/", import.meta.url));
 await mkdir(target, { recursive: true });
 await Promise.all([
+  copyFile(new URL("./ocr-worker-bootstrap.js", import.meta.url), join(target, "worker-bootstrap.js")),
   copyFile(join(tesseract, "dist", "worker.min.js"), join(target, "worker.min.js")),
   copyFile(join(tesseract, "dist", "worker.min.js.LICENSE.txt"), join(target, "worker.min.js.LICENSE.txt")),
   copyFile(join(language, "4.0.0_best_int", "eng.traineddata.gz"), join(target, "eng.traineddata.gz")),

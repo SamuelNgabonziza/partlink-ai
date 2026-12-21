@@ -136,3 +136,11 @@ test("an up-to phrase does not enter the marketplace product search", async () =
   assert.equal(answer.marketplace.filters.currency, "UGX");
   assert.equal(answer.marketplace.filters.max, "120000");
 });
+
+test("local guidance retains the product from an explicit marketplace search", async () => {
+  const result = await guideMarketplace({ message: "Search the marketplace for a digital multimeter under UGX 145,000." },
+    async query => { assert.equal(query.q, "digital multimeter"); assert.equal(query.max, 145000); return []; },
+    AbortSignal.timeout(1000));
+  assert.equal(result.marketplace.filters.q, "digital multimeter");
+  assert.equal(result.marketplace.filters.currency, "UGX");
+});

@@ -23,6 +23,16 @@ test("a cold label scan can finish after a slow initial worker download", async 
       outbound.push(request.method());
     }
   });
+  let languageRequests = 0;
+  let languageStartedBeforeCore = false;
+  await page.context().route("**/ocr/eng.traineddata.gz", async route => {
+    languageRequests++;
+    await route.continue();
+  });
+  await page.context().route("**/ocr/tesseract-core*-lstm.wasm.js", async route => {
+    languageStartedBeforeCore = languageRequests === 1;
+    await route.continue();
+  });
   await page.route("**/ocr/worker.min.js", async route => {
     // Reproduce a cold download exceeding the former 25-second deadline.
     await new Promise(resolve => setTimeout(resolve, 26_000));
@@ -35,6 +45,8 @@ test("a cold label scan can finish after a slow initial worker download", async 
   await expect(page.getByText(/The first scan may take a minute/)).toBeVisible();
   const composer = page.getByRole("textbox", { name: "Message PartLink AI" });
   await expect(composer).toHaveValue("Part: AX-T14-201", { timeout: 80_000 });
+  expect(languageStartedBeforeCore).toBe(true);
+  expect(languageRequests).toBe(1);
   expect(outbound).toEqual([]);
   await page.screenshot({ path: test.info().outputPath("local-scan.png") });
 });

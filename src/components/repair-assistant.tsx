@@ -1,38 +1,76 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUp, Calculator, Menu, Plus } from "lucide-react";
+import { Calculator, ChevronsLeft, Ellipsis, MessageCircle, Plus, Send, Shield } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import type { AssistantInput, AssistantResult, Task } from "../assistant/contracts";
 import { readBrowserRanking } from "./use-part-adapt";
 import { formatMoney } from "../workflow/quotation";
 import type { Currency } from "../workflow/quotation";
+import { Brand } from "./brand";
 import { Feedback } from "./ui";
 import { AssistantMarketplaceResults } from "./assistant-marketplace-results";
 
 const pretty = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).replaceAll("-", " ");
 const example = "I can’t click with the touchpad on my Arcfield A14";
 
-type ChatTurn = { question: string; summary?: string | undefined; attribution?: string | undefined };
+type ChatTurn = {
+  question: string; summary?: string | undefined; attribution?: string | undefined; keepPublicSummary?: boolean;
+  marketplaceAction?: { href: string; label: string } | undefined;
+};
+
+function publicMarketplaceAction(action: ChatTurn["marketplaceAction"]) {
+  return action && /^\/supplier-offers(?:\?[^\s#]*)?$/.test(action.href) && action.href.length <= 1000 &&
+    typeof action.label === "string" && action.label.length <= 80 ? action : undefined;
+}
 type SavedChat = {
   id: string; title: string; turns: ChatTurn[];
   conversation?: AssistantInput["conversation"]; marketplace?: AssistantInput["marketplaceContext"];
 };
 
 type Selection = Pick<AssistantInput, "modelId" | "partId" | "privatePartId" | "configuration" | "requestId" | "category">;
-export function RepairAssistant({ owner, training, modelConsentAvailable, profileName }: { owner: string | undefined; training: boolean; modelConsentAvailable: boolean; profileName?: string | undefined }) {
+export function RepairAssistant({ owner, training, modelConsentAvailable, profileName, headerActions }: { owner: string | undefined; training: boolean; modelConsentAvailable: boolean; profileName?: string | undefined; headerActions: ReactNode }) {
   const [message, setMessage] = useState("");
   const [selection, setSelection] = useState<Selection>({});
   const [contextLabel, setContextLabel] = useState("");
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [history, setHistory] = useState<SavedChat[]>([]);
   const [chatId, setChatId] = useState("");
-  const [drawer, setDrawer] = useState(false);
+  const [desktop, setDesktop] = useState(false);
+  const [desktopHistory, setDesktopHistory] = useState(true);
+  const [mobileHistory, setMobileHistory] = useState(false);
+  const historyTrigger = useRef<HTMLButtonElement>(null);
+  const historyDialog = useRef<HTMLDialogElement>(null);
+  const drawer = desktop ? desktopHistory : mobileHistory;
   useEffect(() => {
-    const frame = requestAnimationFrame(() => setDrawer(window.matchMedia("(min-width: 1000px)").matches));
-    return () => cancelAnimationFrame(frame);
+    const viewport = window.matchMedia("(min-width: 1000px)");
+    const sync = () => { setDesktop(viewport.matches); setMobileHistory(false); };
+    const frame = requestAnimationFrame(sync);
+    viewport.addEventListener("change", sync);
+    return () => { cancelAnimationFrame(frame); viewport.removeEventListener("change", sync); };
   }, []);
+  useEffect(() => {
+    const dialog = historyDialog.current;
+    if (!dialog) return;
+    if (mobileHistory && !dialog.open) dialog.showModal();
+    if (!mobileHistory && dialog.open) dialog.close();
+  }, [desktop, mobileHistory]);
+
+  function toggleHistory() {
+    if (desktop) setDesktopHistory(open => !open);
+    else setMobileHistory(open => !open);
+  }
+  function closeHistory() {
+    if (desktop) setDesktopHistory(false);
+    else setMobileHistory(false);
+    historyTrigger.current?.focus();
+  }
+  function newChat() {
+    clear();
+    setMobileHistory(false);
+    requestAnimationFrame(() => document.getElementById("repair-question")?.focus());
+  }
   const [attachment, setAttachment] = useState<File>();
   const [preview, setPreview] = useState("");
   const [attachmentMenu, setAttachmentMenu] = useState(false);
@@ -85,7 +123,7 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
     setTurns(chat.turns);
     conversation.current = chat.conversation;
     marketplaceContext.current = chat.marketplace;
-    setDrawer(false);
+    setMobileHistory(false);
   }
 
   async function readAttachment() {
@@ -139,13 +177,17 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
       conversation.current = reply.conversation ?? conversation.current;
       if (!task) marketplaceContext.current = reply.marketplace?.filters;
       const attribution = reply.marketplaceMode === "gemini" ? "Gemini" : reply.marketplaceMode === "controlled" ? "Controlled model test" : reply.mode === "local" ? "Local guidance" : "Model-assisted guidance";
-      const entry = { question: text, summary: reply.summary + (reply.followUp ? " " + reply.followUp : ""), attribution };
+      const keepPublicSummary = !next.privatePartId && !next.requestId && !estimate && Boolean(reply.marketplace || reply.conversation);
+      const marketplaceAction = reply.marketplace ? publicMarketplaceAction(reply.actions.find(action => action.kind === "sourcing" && !action.confirmation)) : undefined;
+      const entry = { question: text, summary: reply.summary + (reply.followUp ? " " + reply.followUp : ""), attribution, keepPublicSummary, marketplaceAction };
       const nextTurns = task && turns.length ? [...turns.slice(0, -1), entry] : [...turns, entry].slice(-20);
       setTurns(nextTurns);
       if (!task) setMessage("");
       const saved = nextTurns.map(item => ({
         question: item.question,
-        summary: reply.marketplace || reply.conversation ? item.summary?.slice(0, 1600) : undefined,
+        summary: item.keepPublicSummary ? item.summary?.slice(0, 1600) : undefined,
+        keepPublicSummary: item.keepPublicSummary ?? false,
+        marketplaceAction: publicMarketplaceAction(item.marketplaceAction),
         attribution: item.attribution,
       }));
       saveHistory([{ id, title: history.find(item => item.id === id)?.title ?? nextTurns[0]!.question.slice(0, 65),
@@ -189,49 +231,78 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
 
   function clear() {
     active.current?.abort();
+    active.current = null;
+    setPendingText("");
     setPending(false); setSelection({}); setContextLabel(""); setMessage(""); setResult(undefined); setError(""); setTurns([]); setChatId(""); conversation.current = undefined; marketplaceContext.current = undefined; setAttachment(undefined); attachmentRequest.current?.abort();
   }
 
   const assessment = result?.compatibility;
   const question = result?.clarification?.question;
-  return <div className="chat-workspace">
+  const historyContents = <>
+    <div className="chat-history-toolbar">
+      <button type="button" className="chat-new" onClick={newChat}><Plus size={24} aria-hidden /> New chat</button>
+      <button type="button" className="chat-icon" aria-label="Close conversation history" onClick={closeHistory}><ChevronsLeft size={23} aria-hidden /></button>
+    </div>
+    <h2>Chats</h2>
+    <ul>{history.map(chat => <li key={chat.id}>
+      <button className="chat-history-item" type="button" aria-current={chat.id === chatId ? "true" : undefined} onClick={() => selectChat(chat)}>
+        <MessageCircle size={23} aria-hidden /><span>{chat.title}</span>
+      </button>
+      <details className="chat-history-actions">
+        <summary aria-label={"Manage " + chat.title}><Ellipsis size={20} aria-hidden /></summary>
+        <div>
+          <button type="button" aria-label={"Rename " + chat.title} onClick={event => {
+            const menu = event.currentTarget.closest("details");
+            const title = window.prompt("Name this conversation", chat.title)?.trim().slice(0, 65);
+            if (title) saveHistory(history.map(item => item.id === chat.id ? { ...item, title } : item));
+            if (menu) { menu.open = false; menu.querySelector("summary")?.focus(); }
+          }}>Rename</button>
+          <button type="button" aria-label={"Delete " + chat.title} onClick={event => {
+            const menu = event.currentTarget.closest("details");
+            if (window.confirm("Delete this conversation from this tab?")) {
+              if (chat.id === chatId) clear();
+              saveHistory(history.filter(item => item.id !== chat.id));
+              document.querySelector<HTMLButtonElement>(".chat-new")?.focus();
+            } else if (menu) { menu.open = false; menu.querySelector("summary")?.focus(); }
+          }}>Delete</button>
+        </div>
+      </details>
+    </li>)}</ul>
+    {!history.length && <p>No conversations in this tab yet.</p>}
+    <p className="chat-local-note">History stays in this browser tab for this account.</p>
+  </>;
+  return <div className="chat-workspace" data-history-open={desktop && drawer}>
     <header className="chat-header">
-      <button type="button" className="button quiet" aria-label="Conversation history" aria-expanded={drawer} aria-controls="chat-history" onClick={() => setDrawer(!drawer)}><Menu size={20} aria-hidden /></button>
-      <h1>PartLink AI</h1>
-      <button type="button" className="button secondary" onClick={() => { clear(); setDrawer(false); document.getElementById("repair-question")?.focus(); }}>New chat</button>
+      <h1><Brand /></h1>
+      <div className="chat-header-controls">
+        <button type="button" className="chat-history-toggle" ref={historyTrigger} aria-label="Conversation history" aria-expanded={drawer} aria-controls="chat-history" onClick={toggleHistory}>
+          <span>History</span><span className="chat-switch" aria-hidden />
+        </button>
+        <div className="chat-header-account">{headerActions}</div>
+      </div>
     </header>
-    <div className="chat-body" data-history-open={drawer}>
-      {drawer && <aside id="chat-history" className="chat-history" aria-label="Conversation history">
-        <p className="hint">History stays in this browser tab for this account. It is cleared when the tab closes.</p>
-        <ul>{history.map(chat => <li key={chat.id}>
-          <button className="button quiet" type="button" aria-current={chat.id === chatId ? "true" : undefined} onClick={() => selectChat(chat)}>{chat.title}</button>
-          <div className="actions">
-            <button className="button quiet" type="button" aria-label={"Rename " + chat.title} onClick={() => {
-              const title = window.prompt("Name this conversation", chat.title)?.trim().slice(0, 65);
-              if (title) saveHistory(history.map(item => item.id === chat.id ? { ...item, title } : item));
-            }}>Rename</button>
-            <button className="button quiet" type="button" aria-label={"Delete " + chat.title} onClick={() => {
-              if (window.confirm("Delete this conversation from this tab?")) {
-                if (chat.id === chatId) clear();
-                saveHistory(history.filter(item => item.id !== chat.id));
-              }
-            }}>Delete</button>
-          </div>
-        </li>)}</ul>
-        {!history.length && <p>No conversations in this tab yet.</p>}
-      </aside>}
+    {desktop ? <aside id="chat-history" hidden={!drawer} className="chat-history" aria-label="Conversation history">{historyContents}</aside> :
+      <dialog id="chat-history" ref={historyDialog} className="chat-history" aria-label="Conversation history"
+        onClose={() => setMobileHistory(false)} onClick={event => { if (event.target === event.currentTarget) closeHistory(); }}>
+        <div>{historyContents}</div>
+      </dialog>}
+    {!(desktop && drawer) && <button type="button" className="chat-new chat-new-collapsed" onClick={newChat}><Plus size={19} aria-hidden /> New chat</button>}
       <div className="chat-timeline" ref={scroller} tabIndex={0} aria-label="Conversation">
-        {!turns.length && !pending && <p className="chat-reply chat-welcome">{profileName ? "Hi " + profileName + ". How can I help you today?" : "How can I help you today?"}</p>}
+        <p className="chat-reply chat-welcome">{profileName ? "Hi " + profileName + ". How can I help you today?" : "How can I help you today?"}</p>
         {turns.map((turn, index) => <div className="chat-turn" key={index}>
           <p className="chat-user">{turn.question}</p>
           {(index !== turns.length - 1 || !result) && <div className="chat-reply">
-            {turn.attribution && <span className="assistant-badge">{turn.attribution}</span>}
+            {turn.attribution && <span className="assistant-badge chat-attribution">{turn.attribution}</span>}
             <p>{turn.summary ?? "This detailed reply was kept in the original page only."}</p>
+            {(() => {
+              const action = publicMarketplaceAction(turn.marketplaceAction);
+              return action ? <Link href={action.href} prefetch={false}>{action.label}</Link> : null;
+            })()}
           </div>}
         </div>)}
         {result && <article className="chat-reply" aria-label="PartLink AI response">
         <div className="stack" aria-live="polite">
-          <div className="actions"><span className="assistant-badge">{result.marketplaceMode === "controlled" ? "Controlled model test" : result.marketplaceMode === "gemini" ? "Gemini-assisted marketplace" : result.mode === "local" ? "Local guidance" : "Model-assisted guidance"}</span>
+          <div className="actions chat-attribution-row"><span className={"assistant-badge" + (contextLabel ? "" : " chat-attribution")}>{result.marketplaceMode === "controlled" ? "Controlled model test" : result.marketplaceMode === "gemini" ? "Gemini-assisted marketplace" : result.mode === "local" ? "Local guidance" : "Model-assisted guidance"}</span>
             {contextLabel && <span className="assistant-context">Selection · {contextLabel}</span>}</div>
           <p>{result.summary}</p>
           {result.followUp && <p><strong>{result.followUp}</strong>{" "}<a href="#repair-question" onClick={() => document.getElementById("repair-question")?.focus()}>Reply</a></p>}
@@ -284,7 +355,7 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
             <div><dt>Total repair cost</dt><dd>{formatMoney(result.estimate.costMinor, result.estimate.currency)}</dd></div>
             {result.estimate.revenueMinor > 0 && <div><dt>Estimated profit</dt><dd>{formatMoney(result.estimate.profitMinor, result.estimate.currency)}</dd></div>}
           </dl>}
-          <div className="actions assistant-links">{result.actions.map(action => <Link href={action.href} prefetch={false} key={action.href} className="button quiet">
+          <div className="actions assistant-links">{result.actions.map(action => <Link href={action.href} prefetch={false} key={action.href}>
             {action.label}{action.confirmation && <small>Approval in PartRadar</small>}
           </Link>)}</div>
         </div>
@@ -294,12 +365,7 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
       {pending && <p role="status" className="chat-reply">PartLink AI is working…</p>}
       {error && <Feedback error>{error}</Feedback>}
       </div>
-    </div>
     <form className="chat-composer" onSubmit={event => { event.preventDefault(); void ask(); }}>
-      {modelConsentAvailable && <details className="chat-consent"><summary>{publicConsent ? "Gemini on" : "Gemini off"}</summary>
-        <label className="check"><input type="checkbox" checked={publicConsent} onChange={event => setPublicConsent(event.target.checked)} />
-          Use Gemini for public marketplace searches. Google may review and use free-tier prompts to improve its services. Share public search details only.</label>
-      </details>}
       {attachment && <div className="chat-attachment">
         {preview && <Image src={preview} width={56} height={56} unoptimized alt="Selected label preview" />}
         <span>{attachment.name}</span>
@@ -319,15 +385,21 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
         attachmentRequest.current?.abort(); setPreview(""); setAttachment(file); setAttachmentMenu(false); setError("");
       }} />
       <div className="chat-input-row">
-        <button type="button" className="button quiet" aria-label="Add attachment" aria-expanded={attachmentMenu} onClick={() => setAttachmentMenu(!attachmentMenu)}><Plus size={19} aria-hidden /></button>
+        <button type="button" className="button quiet" aria-label="Add attachment" aria-expanded={attachmentMenu} onClick={() => setAttachmentMenu(!attachmentMenu)}><Plus size={23} aria-hidden /></button>
         <label htmlFor="repair-question" className="sr-only">Message PartLink AI</label>
         <textarea id="repair-question" name="repair-question" value={message} onChange={event => setMessage(event.target.value)} maxLength={640}
-          placeholder="Message PartLink AI" rows={2} onKeyDown={event => {
+          placeholder="Ask PartLink anything..." rows={1} onKeyDown={event => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) {
               event.preventDefault(); if (message.trim()) void ask();
             }
           }} />
-        <button type="submit" className="button primary" aria-label="Send message" disabled={pending || !message.trim()}><ArrowUp size={21} aria-hidden /></button>
+        <button type="submit" className="button primary" aria-label="Send message" disabled={pending || !message.trim()}><Send size={27} aria-hidden /></button>
+      </div>
+      <div className="chat-privacy"><Shield size={22} aria-hidden /><span>Share public information only.</span>
+      {modelConsentAvailable && <details className="chat-consent"><summary>{publicConsent ? "Gemini on" : "Gemini off"}</summary>
+        <label className="check"><input type="checkbox" checked={publicConsent} onChange={event => setPublicConsent(event.target.checked)} />
+          Use Gemini for public marketplace searches. Google may review and use free-tier prompts to improve its services. Share public search details only.</label>
+      </details>}
       </div>
       {training && <button type="button" className="button quiet" disabled={pending} onClick={() => void ask(undefined, {}, undefined, example)}>Try a synthetic example</button>}
     </form>

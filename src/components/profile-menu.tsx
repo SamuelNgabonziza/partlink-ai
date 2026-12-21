@@ -7,7 +7,7 @@ import { signOut } from "../auth/actions";
 import type { WorkspaceIdentity } from "../auth/workspace-identity";
 import { AuthForm } from "./auth-form";
 
-export function ProfileMenu({ identity }: { identity: WorkspaceIdentity }) {
+export function ProfileMenu({ identity, avatar = false }: { identity: WorkspaceIdentity; avatar?: boolean }) {
   const details = useRef<HTMLDetailsElement>(null);
   const trigger = useRef<HTMLElement>(null);
   function close() {
@@ -23,7 +23,7 @@ export function ProfileMenu({ identity }: { identity: WorkspaceIdentity }) {
     if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) close();
   }}>
     <summary ref={trigger} aria-label={"Account menu for " + identity.name}>
-      <CircleUserRound size={18} aria-hidden /><span>{identity.name}</span><ChevronDown size={14} aria-hidden />
+      {avatar ? <span className="profile-initial" aria-hidden>{Array.from(identity.name.trim())[0]?.toUpperCase() ?? "P"}</span> : <CircleUserRound size={18} aria-hidden />}<span>{identity.name}</span><ChevronDown size={14} aria-hidden />
     </summary>
     <div className="profile-popover">
       <div className="profile-details"><strong>{identity.name}</strong>

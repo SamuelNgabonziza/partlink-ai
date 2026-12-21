@@ -6,7 +6,7 @@ import { ApplicationNavigation } from "./application-navigation";
 import { ProfileMenu } from "./profile-menu";
 import "../app/application.css";
 
-export async function ApplicationFrame({ children, label }: { children: ReactNode; label?: string }) {
+export async function ApplicationFrame({ children, label, chat = false }: { children: ReactNode; label?: string; chat?: boolean }) {
   const session = await currentAccount();
   if (!session) return children;
   const record = await accountProfile(session.auth.client, session.user);
@@ -15,10 +15,10 @@ export async function ApplicationFrame({ children, label }: { children: ReactNod
     <a href="#application-content" className="skip-link">Skip to content</a>
     <ApplicationNavigation supplier={Boolean(record?.roles.includes("supplier"))} />
     <div className="application-main">
-      <header className="application-topbar">
+      {!chat && <header className="application-topbar">
         <span>{label ?? "Workspace"}</span>
         <div className="actions"><AppearanceToggle /><ProfileMenu identity={identity} /></div>
-      </header>
+      </header>}
       <div className="application-content" id="application-content" tabIndex={-1}>{children}</div>
     </div>
   </div>;

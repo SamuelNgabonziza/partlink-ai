@@ -34,15 +34,18 @@ export default async function MarketplaceProduct({ params }: { params: Promise<{
     partNumber: offer.part_number, category: offer.category.toLowerCase() }, reviewed.catalogue);
   const photos = await publishedPhotoIds([offer.listing_id]);
   return <AuthShell wide title={offer.component_name} description={offer.manufacturer + " · " + offer.model} identity={identity}>
-    {photos.has(offer.listing_id) && <Image src={marketplacePhotoUrl(offer.listing_id)} alt={offer.component_name} width={700} height={440} unoptimized className="market-product-photo" />}
     <div className="stack marketplace">
       <Link href={marketplacePath} prefetch={false}>Back to marketplace</Link>
+      <div className="marketplace-detail">
+      <figure className="market-detail-media">{photos.has(offer.listing_id) ?
+        <Image src={marketplacePhotoUrl(offer.listing_id)} alt={offer.component_name} width={700} height={440} unoptimized className="market-product-photo" /> :
+        <div className="market-no-photo"><Package size={38} aria-hidden /> No supplier photo published</div>}</figure>
       <Panel title="Published offer" icon={Package}>
         <dl className="marketplace-facts">
           <div><dt>Part number</dt><dd translate="no">{offer.part_number}</dd></div>
           <div><dt>Category</dt><dd>{offer.category}</dd></div>
           <div><dt>Condition</dt><dd>{conditions[offer.condition as keyof typeof conditions]}</dd></div>
-          <div><dt>Selling price</dt><dd>{isCurrency(offer.currency) && formatMoney(offer.price_minor, offer.currency)}</dd></div>
+          <div><dt>Selling price</dt><dd className="market-price">{isCurrency(offer.currency) && formatMoney(offer.price_minor, offer.currency)}</dd></div>
           <div><dt>Supplier-reported availability</dt><dd>{availabilityLabels[offer.availability as keyof typeof availabilityLabels]}</dd></div>
           <div><dt>Last updated</dt><dd><time dateTime={offer.updated_at}>{new Intl.DateTimeFormat("en-UG", {
             dateStyle: "medium", timeZone: "Africa/Kampala",
@@ -55,6 +58,7 @@ export default async function MarketplaceProduct({ params }: { params: Promise<{
         {identity && <p><Link href={quotationPath} prefetch={false}>Your marketplace quotations</Link></p>}
         <p className="hint">Confirm price and stock with the supplier before ordering. Viewing an offer or drafting a request does not reserve stock.</p>
       </Panel>
+      </div>
       <Panel title="Compatibility evidence" icon={ShieldCheck}>
         <p>{offer.supplier_declares_fit ? "The supplier declares fit for the listed device." : "The supplier has made no fit declaration."}</p>
         {evidence && reviewed ? <MarketplaceCompatibility evidence={evidence} asOf={reviewed.date} /> :

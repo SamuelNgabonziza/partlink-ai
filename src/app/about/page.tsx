@@ -21,13 +21,13 @@ const workflow = [
 
 export default async function About() {
   const identity = await currentWorkspaceIdentity();
-  const workspace = identity ? "/account/workspace" : "/guest";
+  const workspace = identity ? "/home" : "/guest";
   return <div className="product-site">
     <a className="skip-link" href="#product-main">Skip to content</a>
     <header className="product-header">
       <Link className="product-brand" href="/about" aria-label="PartLink AI product home"><Brand /></Link>
       <nav aria-label="Product navigation">
-        <a href="#workflow">How it works</a><Link href="/assistant" prefetch={false}>Assistant</Link>
+        <a href="#workflow">How it works</a><Link href="/supplier-offers" prefetch={false}>Marketplace</Link><Link href="/assistant" prefetch={false}>PartLink AI</Link>
         {identity ? <ProfileMenu identity={identity} /> : <Link href="/auth/sign-in" prefetch={false}>Sign in</Link>}
         <AppearanceToggle />
       </nav>
@@ -38,7 +38,7 @@ export default async function About() {
           <h1>Find the right part.<br />Quote the repair.</h1>
           <p>Identify electronics, check component fit and turn supplier replies into clear repair quotations.</p>
           <div className="actions"><Link className="button primary" href="/assistant" prefetch={false}>Ask the repair assistant <ArrowRight size={17} aria-hidden /></Link>
-            <Link className="button secondary" href={workspace} prefetch={false}>{identity ? "Open account workspace" : "Try the workspace as a guest"}</Link></div>
+            <Link className="button secondary" href={workspace} prefetch={false}>{identity ? "Open PartLink" : "Try the workspace as a guest"}</Link></div>
         </div>
         <div className="hero-guide product-evidence">
           <ClipboardCheck size={26} aria-hidden />

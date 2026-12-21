@@ -2,14 +2,14 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ClipboardList, FileText } from "lucide-react";
-import { currentWorkspaceIdentity, requireAccount } from "../../../auth/server";
+import { accountProfile, currentWorkspaceIdentity, requireAccount } from "../../../auth/server";
 import { AuthShell } from "../../../components/auth-shell";
 import { CommercialQuoteForm } from "../../../components/commercial-quote-form";
 import { PrintQuotationButton, QuotationPrintDocument } from "../../../components/quotation-print-document";
 import { MarketOrderForm } from "../../../components/market-order-form";
 import { orderPath, orderWindowClosed, type MarketOrder } from "../../../workflow/market-order";
 import { SourcingEstimate } from "../../../components/sourcing-estimate";
-import { Feedback, Panel } from "../../../components/ui";
+import { Empty, Feedback, Panel } from "../../../components/ui";
 import { marketplaceQuoteEnabled, readCommercialQuotes } from "../../../database/commercial-quotations";
 import { getMarketplaceOffer } from "../../../database/marketplace";
 import { uuid } from "../../../sync/contracts";
@@ -34,7 +34,7 @@ export default async function CommercialQuotes({ searchParams }: {
   searchParams: Promise<{ request?: string; listing?: string; estimate?: string }>;
 }) {
   const { auth, user } = await requireAccount();
-  const [params, identity] = await Promise.all([searchParams, currentWorkspaceIdentity()]);
+  const [params, identity, profile] = await Promise.all([searchParams, currentWorkspaceIdentity(), accountProfile(auth.client, user)]);
   if ((params.request !== undefined && !uuid(params.request)) || (params.listing !== undefined && !uuid(params.listing))) notFound();
   const { request, listing } = params;
   const [rows, offer, canRequest] = await Promise.all([
@@ -56,7 +56,7 @@ export default async function CommercialQuotes({ searchParams }: {
         {(listing || request) && <Link href={quotationPath} prefetch={false}>All quotations</Link>}
         <Link href={marketplacePath} prefetch={false}>Browse marketplace</Link>
         <Link href={orderPath} prefetch={false}>Marketplace orders</Link>
-        <Link href="/account/sourcing" prefetch={false}>PartRadar sourcing</Link>
+        {(profile?.roles.includes("technician") || profile?.roles.includes("supplier")) && <Link href="/account/sourcing" prefetch={false}>Sourcing requests</Link>}
       </nav>
       {!rows && <Feedback error>Your quotation records could not be loaded. Refresh to try again.</Feedback>}
       {listing && !request && (offer && canRequest ? <Panel title="Prepare a private request" icon={ClipboardList}
@@ -77,7 +77,7 @@ export default async function CommercialQuotes({ searchParams }: {
       {!listing && !request && rows && <>
         <CompareResponses rows={rows} />
         <RequestQueue title="Your requests" rows={rows.filter(row => row.buyer)} />
-        <RequestQueue title="Supplier quotation inbox" rows={rows.filter(row => !row.buyer)} />
+        {(profile?.roles.includes("supplier") || rows.some(row => !row.buyer)) && <RequestQueue title="Supplier quotation inbox" rows={rows.filter(row => !row.buyer)} />}
       </>}
       {selected && (params.estimate === "1" && selected.buyer && selected.state === "accepted" && terms ?
         <>
@@ -102,10 +102,10 @@ export default async function CommercialQuotes({ searchParams }: {
 function RequestQueue({ title, rows }: { title: string; rows: CommercialRequest[] }) {
   return <Panel title={title} icon={ClipboardList}>
     {rows.length ? <ul className="item-list">{rows.map(row => <li key={row.id}>
-      <span><strong>{row.partNumber}</strong><small>{row.supplierName} · {commercialStates[row.state]}</small>
+      <span><strong>{row.partNumber}</strong><small>{row.supplierName}</small><span className="state-pill">{commercialStates[row.state]}</span>
         <small>{quoteActivity[row.activity]} · <time dateTime={row.activityAt}>{time(row.activityAt)}</time></small></span>
       <Link href={quotationPath + "?request=" + row.id} prefetch={false}>Open quotation <span className="sr-only">{row.partNumber}</span></Link>
-    </li>)}</ul> : <p>No quotation activity yet.</p>}
+    </li>)}</ul> : <Empty>No quotation activity yet. Requests and supplier replies will appear here.</Empty>}
   </Panel>;
 }
 

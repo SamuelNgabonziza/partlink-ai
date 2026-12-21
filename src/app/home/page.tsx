@@ -1,15 +1,15 @@
-import Image from "next/image";
-import { marketplacePhotoUrl, publishedPhotoIds } from "../../database/marketplace-photos";
+import { publishedPhotoIds } from "../../database/marketplace-photos";
 import Link from "next/link";
 import { ArrowRight, Cpu, Gauge, Package, Search, Store, Wrench } from "lucide-react";
 import { redirect } from "next/navigation";
 import { ApplicationFrame } from "../../components/application-frame";
+import { Feedback } from "../../components/ui";
 import { HomeGreeting } from "../../components/home-greeting";
 import { accountProfile, requireAccount } from "../../auth/server";
 import { findMarketplaceOffers } from "../../database/marketplace";
 import { marketplaceSearch } from "../../supplier/marketplace";
-import { availabilityLabels } from "../../supplier/inventory";
-import { formatMoney, isCurrency } from "../../workflow/quotation";
+import { MarketplaceCard } from "../../components/marketplace-card";
+import "../supplier-offers/marketplace.css";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Home | PartLink AI", robots: { index: false, follow: false } };
@@ -26,7 +26,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
       <div className="home-greeting">
         {record?.profile?.display_name ? <HomeGreeting name={record.profile.display_name} /> : <h1>Welcome to PartLink</h1>}
         <p>Find equipment and replacement parts from verified suppliers.</p>
-        {query.status === "profile-saved" && <p role="status">Profile saved.</p>}
+        {query.status === "profile-saved" && <Feedback>Profile saved.</Feedback>}
+        {query.status === "password-updated" && <Feedback>Password updated.</Feedback>}
       </div>
       <section className="home-search" aria-label="Marketplace search">
         <h2><Store size={25} aria-hidden /> Search the marketplace</h2>
@@ -51,16 +52,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
           <div className="actions"><Link className="button primary" href="/supplier-offers" prefetch={false}>Browse marketplace</Link>
             <Link className="button secondary" href="/account/workspace#repair/identify" prefetch={false}>Identify a component</Link></div>
         </div> : <ul className="home-product-grid">{offers.slice(0, 6).map(offer =>
-          <li key={offer.listing_id}>
-            {photoIds.has(offer.listing_id) && <Link href={"/supplier-offers/" + offer.listing_id} prefetch={false}>
-              <Image src={marketplacePhotoUrl(offer.listing_id)} alt={offer.component_name} width={420} height={260} unoptimized className="market-product-photo" />
-            </Link>}
-            <h3><Link href={"/supplier-offers/" + offer.listing_id} prefetch={false}>{offer.component_name}</Link></h3>
-            <p>{offer.manufacturer} · {offer.model} · {offer.part_number}</p>
-            <p><Link href={"/supplier-offers/suppliers/" + offer.supplier_id} prefetch={false}>{offer.supplier_name}</Link></p>
-            {isCurrency(offer.currency) && <strong>{formatMoney(offer.price_minor, offer.currency)}</strong>}
-            <p className="hint">{availabilityLabels[offer.availability as keyof typeof availabilityLabels] ?? "Availability unconfirmed"} · Supplier reported</p>
-          </li>)}</ul>}
+          <MarketplaceCard key={offer.listing_id} offer={offer} photo={photoIds.has(offer.listing_id)} recent />)}</ul>}
       </section>
       <nav className="home-links" aria-label="Recent work">
         <Link href="/account/workspace#history" prefetch={false}>Repair history</Link><Link href="/account/quotations" prefetch={false}>Your quotations</Link><Link href="/account/orders" prefetch={false}>Your orders</Link>

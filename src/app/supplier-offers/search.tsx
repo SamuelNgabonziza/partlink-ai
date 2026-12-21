@@ -1,16 +1,13 @@
-import Image from "next/image";
-import { marketplacePhotoUrl, publishedPhotoIds } from "../../database/marketplace-photos";
+import { publishedPhotoIds } from "../../database/marketplace-photos";
 import Link from "next/link";
 import { Package, Search } from "lucide-react";
+import { MarketplaceCard } from "../../components/marketplace-card";
 import { AuthShell } from "../../components/auth-shell";
-import { Feedback, Panel } from "../../components/ui";
+import { Empty, Feedback, Panel } from "../../components/ui";
 import { findMarketplaceOffers, type PublicSupplier } from "../../database/marketplace";
 import { availabilityLabels, conditions } from "../../supplier/inventory";
 import { marketplacePath, marketplaceSearch, marketplaceSort, marketplaceText, type SearchParams } from "../../supplier/marketplace";
-import { currencies, formatMoney, isCurrency } from "../../workflow/quotation";
-
-const matchLabels = { "exact-identifier": "Exact part identifier match", "potential-alternative": "Potential alternative",
-  "search-result": "Published offer" };
+import { currencies } from "../../workflow/quotation";
 
 function Select({ label, name, value, options, empty }: {
   label: string; name: string; value: string; options: Readonly<Record<string, string>>; empty?: string;
@@ -37,12 +34,14 @@ export async function MarketplaceSearch({ params, path, supplier }: {
       {supplier && <Link href={marketplacePath} prefetch={false}>All suppliers and offers</Link>}
       <Panel title="Find parts" icon={Search}>
         <form action={path} method="get" className="marketplace-filter" key={filter.url(path, page)}>
-          <label className="marketplace-all">Search parts<input type="search" name="q" defaultValue={form.q} maxLength={120}
-            placeholder="Model, part name or part number" /></label>
-          <div className="actions marketplace-all"><button className="button primary">Search offers</button>
-            {filtered && <Link href={path} prefetch={false}>Clear filters</Link>}</div>
-          <details className="disclosure marketplace-all" open={advanced || Boolean(issue)}>
-            <summary>More filters</summary>
+          <div className="marketplace-query marketplace-all">
+            <label><span className="sr-only">Search parts</span><input type="search" name="q" defaultValue={form.q} maxLength={120}
+              placeholder="Model, part name or part number" /></label>
+            <button className="button primary"><Search size={18} aria-hidden /> Search offers</button>
+          </div>
+          {filtered && <div className="marketplace-all"><Link href={path} prefetch={false}>Clear filters</Link></div>}
+          <details className="disclosure marketplace-all" open={Boolean(issue)}>
+            <summary>More filters{advanced && <span className="state-pill">Filters applied</span>}</summary>
             <div className="marketplace-filter">
           {Object.entries(marketplaceText).filter(([name]) => name !== "q").map(([name, label]) => <label key={name}>
             {label}<input type="text" name={name} defaultValue={form[name as keyof typeof marketplaceText]}
@@ -68,17 +67,8 @@ export async function MarketplaceSearch({ params, path, supplier }: {
         {issue && <Feedback error>{issue}</Feedback>}
       </Panel>
       <Panel title="Published offers" icon={Package}>
-        {!issue && (data ? data.length ? <ul className="marketplace-wide marketplace-results">{data.slice(0, 20).map(offer => <li className="marketplace-card" key={offer.listing_id}>
-            {photoIds.has(offer.listing_id) && <Image src={marketplacePhotoUrl(offer.listing_id)} alt={offer.component_name} width={420} height={260} unoptimized className="market-product-photo" />}
-            <p className="hint">{matchLabels[offer.match]}</p>
-            <h2><Link href={marketplacePath + "/" + offer.listing_id} prefetch={false}>{offer.component_name}</Link></h2>
-            <p>{offer.manufacturer} · {offer.model} · <span translate="no">{offer.part_number}</span></p>
-            <p><Link href={marketplacePath + "/suppliers/" + offer.supplier_id} prefetch={false}>{offer.supplier_name}</Link>
-              {" · "}{offer.locality}, {offer.country_code}</p>
-            <p>{conditions[offer.condition as keyof typeof conditions]} · {availabilityLabels[offer.availability as keyof typeof availabilityLabels]} (supplier-reported)</p>
-            <p className="market-price">{isCurrency(offer.currency) && formatMoney(offer.price_minor, offer.currency)}</p>
-            <p className="hint">{offer.supplier_declares_fit ? "Supplier-declared fit · Independent fit unconfirmed" : "Compatibility unconfirmed"}</p>
-          </li>)}</ul> : <p>{page > 1 ? "There are no offers on this page." : filtered ? "No published offers match your search. Try an exact part number or broaden the search." : "No supplier offers are published yet. You can still identify a device or check a part in the repair assistant."}</p>
+        {!issue && (data ? data.length ? <ul className="marketplace-wide marketplace-results">{data.slice(0, 20).map(offer =>
+          <MarketplaceCard key={offer.listing_id} offer={offer} photo={photoIds.has(offer.listing_id)} />)}</ul> : <Empty>{page > 1 ? "There are no offers on this page." : filtered ? "No published offers match your search. Try an exact part number or broaden the search." : "No supplier offers are published yet. You can still identify a device or check a part in the repair assistant."}</Empty>
           : <Feedback error>Published offers could not be loaded. Refresh to try again.</Feedback>)}
         {!issue && data?.length === 0 && page === 1 && !filtered &&
           <Link href="/assistant" prefetch={false}>Get repair guidance</Link>}

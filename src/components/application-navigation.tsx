@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState, useRef } from "react";
-import { Clock3, FileText, House, Menu, Package, Search, Settings, Sparkles, Store, Wrench, X } from "lucide-react";
+import { Boxes, Clock3, FileText, House, Menu, Package, Settings, Sparkles, Store, Wrench, X } from "lucide-react";
+import { Feedback } from "./ui";
 import { Brand } from "./brand";
 
 const destinations = [
@@ -17,10 +18,15 @@ const destinations = [
   { label: "Settings", href: "/account", icon: Settings },
 ] as const;
 
-export function ApplicationNavigation({ supplier }: { supplier: boolean }) {
+const accountSections = [
+  { path: "/account/supplier", label: "Supplier workspace" },
+  { path: "/account/catalogue", label: "Private catalogue" },
+  { path: "/account/sourcing", label: "Sourcing requests" },
+];
+
+function useWorkspaceLocation() {
   const pathname = usePathname();
   const [hash, setHash] = useState("");
-  const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const sync = () => setHash(window.location.hash);
     const frame = requestAnimationFrame(sync);
@@ -29,6 +35,20 @@ export function ApplicationNavigation({ supplier }: { supplier: boolean }) {
     window.addEventListener("partlink-workspace-navigation", sync);
     return () => { cancelAnimationFrame(frame); window.removeEventListener("hashchange", sync); window.removeEventListener("popstate", sync); window.removeEventListener("partlink-workspace-navigation", sync); };
   }, [pathname]);
+  return { pathname, hash };
+}
+
+export function ApplicationLocation({ label }: { label: string | undefined }) {
+  const { pathname, hash } = useWorkspaceLocation();
+  const title = pathname === "/account/workspace" && hash === "#settings" ? "Repair settings" :
+    accountSections.find(section => pathname === section.path || pathname.startsWith(section.path + "/"))?.label ??
+    destinations.find(item => activeDestination(item.href, pathname, hash))?.label ?? "Workspace";
+  return <span>{label ?? title}</span>;
+}
+
+export function ApplicationNavigation({ supplier }: { supplier: boolean }) {
+  const { pathname, hash } = useWorkspaceLocation();
+  const dialog = useRef<HTMLDialogElement>(null);
   return <>
     <aside className="application-sidebar"><SidebarLinks pathname={pathname} hash={hash} supplier={supplier} /></aside>
     <button type="button" className="button quiet application-menu" onClick={() => dialog.current?.showModal()} aria-label="Open application navigation"><Menu aria-hidden size={23} /></button>
@@ -42,15 +62,27 @@ export function ApplicationNavigation({ supplier }: { supplier: boolean }) {
 }
 
 function SidebarLinks({ pathname, hash, supplier, close }: { pathname: string; hash: string; supplier: boolean; close?: () => void }) {
-  const links = [...destinations, ...(supplier ? [{ label: "Supplier workspace", href: "/account/supplier/inventory", icon: Search }] : [])];
+  const links = [...destinations, ...(supplier ? [{ label: "Supplier workspace", href: "/account/supplier/inventory", icon: Boxes }] : [])];
     return <><Link href="/home" className="application-logo" prefetch={false} onClick={() => close?.()} aria-label="PartLink AI Home"><Brand sidebar /></Link>
       <nav aria-label="Application navigation">{links.map(({ href, label, icon: Icon }) => {
-        const active = href === "/account/workspace#history" ? pathname === "/account/workspace" && hash === "#history" :
-          href === "/account/workspace#repair/identify" ? pathname === "/account/workspace" && hash !== "#history" :
-          href === "/account" ? pathname === href :
-          pathname === href || pathname.startsWith(href + "/");
+        const active = activeDestination(href, pathname, hash);
         const body = <><Icon size={21} aria-hidden /><span>{label}</span></>;
         return href.includes("#") ? <a href={href} key={href} aria-current={active ? "page" : undefined} onClick={() => close?.()}>{body}</a> :
           <Link href={href} key={href} aria-current={active ? "page" : undefined} onClick={() => close?.()} prefetch={false}>{body}</Link>;
       })}</nav></>;
+}
+
+function activeDestination(href: string, pathname: string, hash: string) {
+  if (href === "/account/workspace#history") return pathname === "/account/workspace" && hash === "#history";
+  if (href === "/account/workspace#repair/identify") return pathname === "/account/workspace" && hash !== "#history" && hash !== "#settings";
+  if (href === "/account") return pathname === href || (pathname === "/account/workspace" && hash === "#settings");
+  if (href === "/account/supplier/inventory") return pathname === "/account/supplier" || pathname.startsWith("/account/supplier/");
+  return pathname === href || pathname.startsWith(href + "/");
+}
+
+export function ProfileReturnNotice() {
+  const pathname = usePathname();
+  const status = useSearchParams().get("status");
+  if (status !== "profile-saved" || pathname === "/home" || pathname === "/account/workspace") return null;
+  return <div className="application-notice"><Feedback>Profile saved.</Feedback></div>;
 }

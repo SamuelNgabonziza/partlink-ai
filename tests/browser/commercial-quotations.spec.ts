@@ -5,7 +5,7 @@ async function signIn(page: Page, user: string) {
   await page.getByLabel("Email address").fill(user + "@example.invalid");
   await page.getByLabel(/^Password$/).fill("Synthetic-password-5c");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your account" })).toBeVisible();
+  await expect(page).toHaveURL(/\/home$/);
 }
 
 test("a consumer and a verified supplier negotiate, accept, print and hand off a marketplace quotation", async ({ page: buyer, browser, browserName }, info) => {

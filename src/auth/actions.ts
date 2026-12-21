@@ -224,5 +224,6 @@ export async function saveProfile(_state: FormState, form: FormData): Promise<Fo
   }
   for (const path of ["/about", "/guest", "/account", "/account/workspace"]) revalidatePath(path);
   const next = applicationDestination(form.get("next"));
-  redirect(next === dashboardPath ? dashboardPath + "?status=profile-saved" : next);
+  const [pathname, hash] = next.split("#");
+  redirect(pathname + "?status=profile-saved" + (hash ? "#" + hash : ""));
 }

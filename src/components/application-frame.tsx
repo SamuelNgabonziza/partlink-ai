@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { accountProfile, currentAccount } from "../auth/server";
 import { workspaceIdentity } from "../auth/workspace-identity";
 import { AppearanceToggle } from "./appearance";
-import { ApplicationNavigation } from "./application-navigation";
+import { ApplicationLocation, ApplicationNavigation, ProfileReturnNotice } from "./application-navigation";
 import { ProfileMenu } from "./profile-menu";
 import "../app/application.css";
 
@@ -16,10 +16,11 @@ export async function ApplicationFrame({ children, label, chat = false }: { chil
     <ApplicationNavigation supplier={Boolean(record?.roles.includes("supplier"))} />
     <div className="application-main">
       {!chat && <header className="application-topbar">
-        <span>{label ?? "Workspace"}</span>
-        <div className="actions"><AppearanceToggle /><ProfileMenu identity={identity} /></div>
+        <ApplicationLocation label={label} />
+        <div className="actions"><AppearanceToggle /><ProfileMenu identity={identity} avatar /></div>
       </header>}
-      <div className="application-content" id="application-content" tabIndex={-1}>{children}</div>
+      <div className="application-content" id="application-content" tabIndex={-1}>
+        {!chat && <Suspense fallback={null}><ProfileReturnNotice /></Suspense>}{children}</div>
     </div>
   </div>;
 }

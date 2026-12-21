@@ -276,6 +276,22 @@ export function RepairWorkspace({ data: savedData, error, update, account, accou
     } catch (issue) { setSaveError(errorMessage(issue)); }
   }
 
+  const commands = <WorkspaceCommands commands={[
+          { label: "Overview", keywords: "home dashboard", run: () => navigate("dashboard") },
+          { label: "Resume current repair", keywords: "job stages", run: () => navigate("job") },
+          { label: "Scan a device label", keywords: "camera OCR identify", run: () => {
+            navigate("job", 0);
+            requestAnimationFrame(focusLabelUpload);
+          } },
+          { label: "Assistant", keywords: "guidance help", href: "/assistant" },
+          { label: "Marketplace", keywords: "parts supplier published stock", href: "/supplier-offers" },
+          { label: "History", keywords: "saved devices repairs drafts", run: () => navigate("history") },
+          { label: "Settings", keywords: "appearance privacy", run: () => navigate("settings") },
+          ...(account ? [{ label: "Private catalogue", keywords: "parts imports", href: "/account/catalogue" }] : []),
+          ...(account?.canSource ? [{ label: "Supplier sourcing", keywords: "requests offers", href: "/account/sourcing" }] :
+            account?.canSupply ? [{ label: "Supplier inbox", keywords: "requests offers", href: "/account/sourcing" }] : []),
+        ]} />;
+
   return <div className="shell">
     <a className="skip-link" href="#main-content" onClick={event => {
       event.preventDefault();
@@ -303,27 +319,18 @@ export function RepairWorkspace({ data: savedData, error, update, account, accou
     </aside>
     <div className="app-body">
       <header className="topbar"><span className="breadcrumb">{workspaceLabel} <small aria-hidden>›</small> <strong>{navigation.find(item => item.id === view)?.label}</strong></span>
-        <div className="actions top-actions"><WorkspaceCommands commands={[
-          { label: "Overview", keywords: "home dashboard", run: () => navigate("dashboard") },
-          { label: "Resume current repair", keywords: "job stages", run: () => navigate("job") },
-          { label: "Scan a device label", keywords: "camera OCR identify", run: () => {
-            navigate("job", 0);
-            requestAnimationFrame(focusLabelUpload);
-          } },
-          { label: "Assistant", keywords: "guidance help", href: "/assistant" },
-          { label: "Marketplace", keywords: "parts supplier published stock", href: "/supplier-offers" },
-          { label: "History", keywords: "saved devices repairs drafts", run: () => navigate("history") },
-          { label: "Settings", keywords: "appearance privacy", run: () => navigate("settings") },
-          ...(account ? [{ label: "Private catalogue", keywords: "parts imports", href: "/account/catalogue" }] : []),
-          ...(account?.canSource ? [{ label: "Supplier sourcing", keywords: "requests offers", href: "/account/sourcing" }] :
-            account?.canSupply ? [{ label: "Supplier inbox", keywords: "requests offers", href: "/account/sourcing" }] : []),
-        ]} />{!account && <Link href="/about" prefetch={false}>Product site</Link>}
+        <div className="actions top-actions">{!account && commands}{!account && <Link href="/about" prefetch={false}>Product site</Link>}
           {accountMenu || <Link href="/auth/sign-in" prefetch={false}>Sign in</Link>}<AppearanceToggle /></div></header>
       <main id="main-content" tabIndex={-1} className={"content " + (view === "dashboard" ? "overview" : view === "job" ? "workstation-content" : "")}>
         {view !== "dashboard" && view !== "job" && <div className="heading">
           <div><h1 ref={title} tabIndex={-1}>{activeTitle}</h1>
             <p>{view === "history" ? (account ? "Find the devices and repairs saved to your account." : "Find repairs and devices saved on this browser.") :
               "Manage your preferences, appearance and saved data."}</p></div>
+        </div>}
+        {account && <div className="repair-shortcuts actions">
+          {commands}
+          <Link href="/account/catalogue" prefetch={false}>Private catalogue</Link>
+          {(account.canSource || account.canSupply) && <Link href="/account/sourcing" prefetch={false}>{account.canSource ? "Sourcing requests" : "Supplier inbox"}</Link>}
         </div>}
         {account?.banner}
         {error && <Feedback error>{error}</Feedback>}

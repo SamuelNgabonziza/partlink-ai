@@ -40,7 +40,7 @@ export default async function SupplierPage({ searchParams }: { searchParams: Pro
       <Link href="/account" prefetch={false}>Back to your account</Link>
       {state === "saved" && profile && <Feedback>Business profile saved.</Feedback>}
       <Panel title="Business verification" icon={Building2}>
-        <p><strong>{verification ? statusLabels[verification] : "Not submitted"}</strong></p>
+        <p><strong className="state-pill" data-state={verification}>{verification ? statusLabels[verification] : "Not submitted"}</strong></p>
         <p>{verification ? statusDescriptions[verification] : "Save your business profile to request a review."}</p>
         <p>{sourcingEnabled ? "Your supplier role is active. Technicians still need your consent to share individual requests."
           : "A PartLink operator grants sourcing access separately. You can prepare your private catalogue while you wait."}</p>
@@ -64,7 +64,7 @@ export default async function SupplierPage({ searchParams }: { searchParams: Pro
           : <Feedback error>Your business profile could not be loaded. Refresh the page to try again.</Feedback>}
       </Panel>
       {account?.profile && <Panel title="Your supplier tools" icon={Package}>
-        <p>Import inventory privately using CatalogAI and its local CatalogSync preview. Review each record before saving it.</p>
+        <p>Import inventory privately using the catalogue import preview. Review each record before saving it.</p>
         <p><Link href="/account/supplier/inventory" prefetch={false}>Manage supplier inventory</Link></p>
         <p><Link href="/account/catalogue" prefetch={false}>Manage your private catalogue</Link></p>
         {sourcingEnabled && <p><Link href="/account/sourcing" prefetch={false}><Radar size={16} aria-hidden /> Open your sourcing inbox</Link></p>}

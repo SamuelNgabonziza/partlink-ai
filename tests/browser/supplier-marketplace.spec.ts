@@ -5,10 +5,11 @@ async function signIn(page: Page, user: string) {
   await page.getByLabel("Email address").fill(user + "@example.invalid");
   await page.getByLabel(/^Password$/).fill("Synthetic-password-5c");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your account" })).toBeVisible();
+  await expect(page).toHaveURL(/\/home$/);
 }
 
 test("a verified supplier publishes a reviewed offer, a technician can draft a request, and withdrawal removes it", async ({ page, browser }) => {
+  test.setTimeout(110_000);
   test.skip(process.env.PARTLINK_MARKETPLACE_DB_TEST !== "1", "Requires isolated marketplace fixtures");
   await signIn(page, "supplier-marketplace");
   await page.goto("/account/supplier/inventory?add=1");
@@ -47,6 +48,7 @@ test("a verified supplier publishes a reviewed offer, a technician can draft a r
     await market.getByRole("combobox", { name: "Currency", exact: true }).selectOption("USD");
     await market.getByRole("button", { name: "Search offers" }).click();
     await expect(market.getByText(/No (?:published offers match your search|supplier offers are published yet)/)).toBeVisible();
+    await market.locator("summary").filter({ hasText: "More filters" }).click();
     await market.getByRole("combobox", { name: "Currency", exact: true }).selectOption("KES");
     await market.getByRole("textbox", { name: "Supplier town or country code" }).fill("Kampala");
     await market.getByRole("button", { name: "Search offers" }).click();
@@ -59,24 +61,28 @@ test("a verified supplier publishes a reviewed offer, a technician can draft a r
     await market.getByText("Published specifications", { exact: true }).click();
     await expect(market.getByText("wide", { exact: true })).toBeVisible();
     await expect(market.getByText(/private annotations|marketplace-private|7 units|Private service area/i)).toHaveCount(0);
+    await market.screenshot({ path: test.info().outputPath("product-detail-android.png"), fullPage: true });
     const offerPath = new URL(market.url()).pathname;
     const supplierLink = market.getByRole("link", { name: "Synthetic Marketplace Business" });
     const supplierPath = await supplierLink.getAttribute("href");
     await supplierLink.click();
     await expect(market.getByRole("heading", { name: "Synthetic Marketplace Business" })).toBeVisible();
+    await market.screenshot({ path: test.info().outputPath("supplier-detail-android.png"), fullPage: true });
 
     const marketAssistantEnabled = process.env.PARTLINK_BROWSER_MARKETPLACE_MODEL === "1";
     const assistant = marketAssistantEnabled ? await guest.newPage() : null;
     async function browse(message: string) {
       if (!assistant) throw new Error("Enable the controlled marketplace provider");
       const reply = assistant.waitForResponse(response => response.url().endsWith("/api/assistant") && response.request().method() === "POST");
-      await assistant.getByLabel("Repair problem or part number").fill(message);
-      await assistant.getByRole("button", { name: "Get guidance" }).click();
+      await assistant.getByRole("textbox", { name: "Message PartLink AI" }).fill(message);
+      await assistant.getByRole("button", { name: "Send message" }).click();
       expect((await reply).ok()).toBe(true);
     }
     if (assistant) {
       await assistant.goto("/assistant");
-      await assistant.getByRole("checkbox", { name: /Use Gemini for public marketplace questions/ }).check();
+      await assistant.getByText("Gemini off", { exact: true }).click();
+      await assistant.getByRole("checkbox", { name: /Use Gemini for public marketplace searches/ }).check();
+      await expect(assistant.locator(".chat-consent")).toHaveJSProperty("open", false);
       await browse("Find me LOCAL-MKT-12C on the marketplace.");
       await expect(assistant.getByText("Controlled model test", { exact: true })).toBeVisible();
       const card = assistant.getByRole("link", { name: "Synthetic market keyboard" });
@@ -120,7 +126,7 @@ test("a verified supplier publishes a reviewed offer, a technician can draft a r
     await expect(market.getByText(/No (?:published offers match your search|supplier offers are published yet)/)).toBeVisible();
     if (assistant) {
       await browse("Find me LOCAL-MKT-12C on the marketplace.");
-      await expect(assistant.getByRole("region", { name: "Marketplace search" }).getByText(/No published offers match this search/)).toBeVisible();
+      await expect(assistant.getByRole("article", { name: "PartLink AI response" }).getByText(/No published offers match this search/)).toBeVisible();
       await expect(assistant.getByRole("link", { name: "Synthetic market keyboard" })).toHaveCount(0);
     }
   } finally { await Promise.all([guest.close(), buyer.close()]); }

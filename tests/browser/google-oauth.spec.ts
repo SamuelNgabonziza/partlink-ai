@@ -7,7 +7,7 @@ test("Google sign-in exchanges an actual PKCE challenge in the loopback fixture"
   await page.goto("/auth/sign-in");
   const authorized = page.waitForRequest(request => new URL(request.url()).pathname === "/auth/v1/authorize");
   await page.getByRole("button", { name: "Sign in with Google", exact: true }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await expect(page).toHaveURL(/\/onboarding\?next=%2Fhome$/);
   await expect(page.getByRole("heading", { name: "Set up your profile" })).toBeVisible();
   const request = new URL((await authorized).url());
   expect(request.hostname).toBe("127.0.0.1");

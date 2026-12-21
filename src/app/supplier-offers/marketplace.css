@@ -7,12 +7,27 @@
 .marketplace-filter .check { display: flex; align-items: center; }
 .marketplace-filter .check input { width: 1.1rem; min-width: 1.1rem; }
 .marketplace-wide { margin: 0; padding: 0; list-style: none; }
-.marketplace-results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.marketplace-card { padding: 0.9rem; background: var(--subtle); border: 1px solid var(--line); border-radius: var(--radius); }
+.marketplace-results { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.marketplace-card, .home-product-grid li.marketplace-card { padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .marketplace-card h2 { margin: 0; font-size: 1.125rem; }
 .marketplace-card p { margin: 0.35rem 0; }
-.marketplace-card .market-price { font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.market-price { font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .marketplace-facts { margin: 0; }
 .marketplace-facts dd { margin: 0; font-weight: 700; }
 .marketplace nav { margin-top: 1rem; }
 @media (max-width: 38rem) { .marketplace-results { grid-template-columns: minmax(0, 1fr); } }
+
+.marketplace-query { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.marketplace-query input, .marketplace-query .button { min-height: 44px; }
+.marketplace-filter summary .state-pill { margin-inline-start: 10px; }
+.market-card-body { padding: 13px 16px 16px; }
+.market-card-media { display: grid; aspect-ratio: 16 / 9; min-height: 90px; overflow: hidden; border-radius: var(--radius) var(--radius) 0 0; }
+.market-card-media .market-product-photo { width: 100%; height: 100%; margin: 0; border-radius: 0; }
+.market-no-photo { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: var(--subtle); color: var(--muted); font-size: .9rem; }
+.marketplace-detail { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }
+.market-detail-media { margin: 0; min-width: 0; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); }
+.market-detail-media .market-no-photo { min-height: 210px; }
+.market-detail-media .market-product-photo { margin: 0; }
+.marketplace-detail .marketplace-facts { margin-block-end: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+@media (max-width: 850px) { .marketplace-detail { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 390px) { .marketplace-query .button svg { display: none; } }

@@ -23,6 +23,7 @@ export async function startAuthStub() {
     return user;
   }
   addUser("consumer@example.invalid", "consumer");
+  addUser("screen-customer@example.invalid", "consumer");
   const googleUser = addUser("google@example.invalid", "consumer");
   googleUser.app_metadata = { provider: "google", providers: ["google"] };
   for (const browser of ["chromium", "webkit"]) {

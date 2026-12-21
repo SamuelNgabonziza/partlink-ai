@@ -46,3 +46,14 @@
   .auth-story { display: none; }
   .auth-card { border-radius: 14px; }
 }
+
+.auth-layout:not(.auth-wide) .page-heading { margin-block-end: 4px; }
+.auth-layout .auth-story { background: linear-gradient(145deg, #062839 10%, #0a3b56 72%, #095665); }
+.auth-layout .auth-story > svg { color: #59e2f4; }
+.auth-layout:not(.auth-wide) .auth-card { justify-content: flex-start; }
+.auth-layout .auth-field label { line-height: 1.3; }
+.auth-layout .auth-error { border-color: var(--danger); background: var(--danger-soft); color: var(--danger-ink); }
+@media (max-width: 690px) {
+  .auth-layout .auth-card { padding: clamp(16px, 5vw, 28px); }
+  .auth-layout .auth-header { min-height: 64px; padding-block: 8px; }
+}

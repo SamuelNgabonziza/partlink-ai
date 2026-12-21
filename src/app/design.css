@@ -239,3 +239,7 @@ input::file-selector-button { min-height: 36px; background: var(--brand-soft); b
   .top-actions { gap: 1px; }
   .top-actions a { margin-right: 4px; }
 }
+
+.state-pill { display: inline-flex; max-width: 100%; align-items: center; border-radius: 999px; padding: 3px 10px; background: var(--info-soft); color: var(--info-ink); font-size: .83rem; font-weight: 750; }
+.state-pill[data-state="verified"] { background: var(--brand-soft); color: var(--accent); }
+.state-pill:is([data-state="pending"], [data-state="changes_requested"]) { background: var(--warn-soft); color: var(--warn-ink); }

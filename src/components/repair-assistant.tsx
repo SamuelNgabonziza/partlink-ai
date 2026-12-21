@@ -397,7 +397,11 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
       </div>
       <div className="chat-privacy"><Shield size={22} aria-hidden /><span>Share public information only.</span>
       {modelConsentAvailable && <details className="chat-consent"><summary>{publicConsent ? "Gemini on" : "Gemini off"}</summary>
-        <label className="check"><input type="checkbox" checked={publicConsent} onChange={event => setPublicConsent(event.target.checked)} />
+        <label className="check"><input type="checkbox" checked={publicConsent} onChange={event => {
+          setPublicConsent(event.currentTarget.checked);
+          const menu = event.currentTarget.closest("details");
+          if (menu) { menu.open = false; menu.querySelector("summary")?.focus(); }
+        }} />
           Use Gemini for public marketplace searches. Google may review and use free-tier prompts to improve its services. Share public search details only.</label>
       </details>}
       </div>

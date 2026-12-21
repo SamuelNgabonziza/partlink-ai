@@ -31,8 +31,8 @@ export async function AuthShell({ title, description, children, identity: suppli
         {showWorkspaceLink && <Link className="auth-back" href={identity ? "/account/workspace" : "/guest"} prefetch={false}><ArrowLeft size={16} aria-hidden />
           {identity ? "Open workspace" : "Continue to workspace"}
         </Link>}
-        <h1>{title}</h1>
-        <p className="auth-description">{description}</p>
+        <div className="page-heading"><h1>{title}</h1>
+          <p className="auth-description">{description}</p></div>
         {children}
       </div>
     </main>

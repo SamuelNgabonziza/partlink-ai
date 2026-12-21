@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Package } from "lucide-react";
-import { currentWorkspaceIdentity, requireAccount } from "../../../auth/server";
+import { accountProfile, currentWorkspaceIdentity, requireAccount } from "../../../auth/server";
 import { AuthShell } from "../../../components/auth-shell";
 import { MarketOrderForm } from "../../../components/market-order-form";
 import { PrintQuotationButton, QuotationPrintDocument } from "../../../components/quotation-print-document";
-import { Feedback, Panel } from "../../../components/ui";
+import { Empty, Feedback, Panel } from "../../../components/ui";
 import { uuid } from "../../../sync/contracts";
 import { quotationPath } from "../../../workflow/commercial-quotation";
 import { availableOrderActions, orderActions, orderPath, orderStates, type MarketOrder } from "../../../workflow/market-order";
@@ -20,7 +20,7 @@ const time = (stamp: string) => new Intl.DateTimeFormat("en-UG", {
 
 export default async function Orders({ searchParams }: { searchParams: Promise<{ order?: string }> }) {
   const { auth, user } = await requireAccount();
-  const [{ order }, identity] = await Promise.all([searchParams, currentWorkspaceIdentity()]);
+  const [{ order }, identity, profile] = await Promise.all([searchParams, currentWorkspaceIdentity(), accountProfile(auth.client, user)]);
   if (order !== undefined && !uuid(order)) notFound();
   const result = await auth.client.rpc("read_market_orders", order ? { p_order: order } : {});
   const rows = Array.isArray(result.data) ? result.data as MarketOrder[] : null;
@@ -35,7 +35,7 @@ export default async function Orders({ searchParams }: { searchParams: Promise<{
       {!rows ? <Feedback error>Orders could not be loaded. Refresh to try again.</Feedback> :
         selected ? <OrderDetail order={selected} actor={user.id} /> : <>
           <OrderQueue title="Your orders" orders={rows.filter(item => item.buyer)} />
-          <OrderQueue title="Supplier orders" orders={rows.filter(item => !item.buyer)} />
+          {(profile?.roles.includes("supplier") || rows.some(row => !row.buyer)) && <OrderQueue title="Supplier orders" orders={rows.filter(item => !item.buyer)} />}
         </>}
     </div>
   </AuthShell>;
@@ -44,9 +44,9 @@ export default async function Orders({ searchParams }: { searchParams: Promise<{
 function OrderQueue({ title, orders }: { title: string; orders: MarketOrder[] }) {
   return <Panel title={title} icon={Package}>
     {orders.length ? <ul className="item-list">{orders.map(order => <li key={order.id} style={{ flexWrap: "wrap" }}>
-      <span><strong>{order.terms.partNumber}</strong><small>{order.terms.supplierName} · {orderStates[order.state]}</small></span>
+      <span><strong>{order.terms.partNumber}</strong><small>{order.terms.supplierName}</small><span className="state-pill">{orderStates[order.state]}</span></span>
       <Link href={orderPath + "?order=" + order.id} prefetch={false}>Open order <span className="sr-only">{order.terms.partNumber}</span></Link>
-    </li>)}</ul> : <p>No orders yet.</p>}
+    </li>)}</ul> : <Empty>No orders yet. Orders appear once a marketplace quotation is accepted and an order is placed.</Empty>}
   </Panel>;
 }
 
@@ -86,7 +86,7 @@ function OrderDetail({ order, actor }: { order: MarketOrder; actor: string }) {
       </details>)}
     </Panel>}
     <Panel title="Order timeline">
-      <ol>{order.events?.map(event => <li key={event.version}>
+      <ol className="order-timeline">{order.events?.map(event => <li key={event.version}>
         <strong>{event.action === "place" ? "Order placed and stock reserved" : orderActions[event.action]}</strong>
         {" · "}{event.side === "buyer" ? "Buyer" : "Supplier"} · <time dateTime={event.at}>{time(event.at)}</time>
         {event.note && <p>{event.note}</p>}

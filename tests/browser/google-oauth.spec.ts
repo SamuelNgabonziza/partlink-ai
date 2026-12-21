@@ -17,6 +17,18 @@ test("Google sign-in exchanges an actual PKCE challenge in the loopback fixture"
   const cookies = await context.cookies();
   expect(cookies.some(cookie => /^partlink-auth(?:\.\d+)?$/.test(cookie.name) && cookie.httpOnly && cookie.sameSite === "Lax")).toBe(true);
   expect(cookies.some(cookie => cookie.name === "partlink-google-flow")).toBe(false);
+  await page.getByLabel("Display name").fill("Isolated Google profile");
+  await page.getByLabel("Account type").selectOption("consumer");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await expect(page).toHaveURL(/\/home\?status=profile-saved$/);
+  await expect(page.getByText("Profile saved.", { exact: true })).toBeVisible();
+  await page.locator(".application-topbar").getByLabel(/^Account menu for /).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL(/\/auth\/sign-in\?state=signed-out$/);
+  await page.getByRole("button", { name: "Sign in with Google", exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await page.goto("/account");
+  await expect(page.getByLabel("Display name")).toHaveValue("Isolated Google profile");
 });
 
 test("Google cancellation and unsolicited callbacks preserve email and guest options", async ({ page }) => {

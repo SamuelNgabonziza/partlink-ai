@@ -1,6 +1,6 @@
 # Supplier business onboarding
 
-Sign in, complete the normal PartLink profile, and choose **Register a supplier business** from **Your account**. Save the business name, a business email or phone, a country and town, service areas, and supported device and part categories. Returning users can edit the same profile. A verified account is required.
+Sign in, complete the normal PartLink profile, and open **Settings**, then choose **Supplier business profile and verification** under **Selling on PartLink**. Save the business name, a business email or phone, a country and town, service areas, and supported device and part categories. Returning users can edit the same profile. A verified account is required.
 
 The business profile stays private to its owner and authorized reviewers. Business verification starts at Pending review. Only an authorized operator can record verification or request changes through the protected database path. A change to business details returns the application to Pending review. Registration neither creates a supplier role nor grants access to a repair request. Existing operators continue to provision the supplier sourcing role and trading profile through the existing authorization process. Operators verify the business details outside this form; the application does not assert that a pending business, its stock, or individual catalogue rows have been verified.
 

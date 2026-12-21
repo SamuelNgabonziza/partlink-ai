@@ -5,7 +5,7 @@ async function signIn(page: Page, identity: string) {
   await page.getByLabel("Email address").fill(identity + "@example.invalid");
   await page.getByLabel(/^Password$/).fill("Synthetic-password-5c");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your account" })).toBeVisible();
+  await expect(page).toHaveURL(/\/home$/);
 }
 
 test("an account registers a private supplier business and keeps existing access boundaries", async ({ page, browser }) => {
@@ -13,7 +13,8 @@ test("an account registers a private supplier business and keeps existing access
   await page.goto("/account/supplier");
   await expect(page).toHaveURL(/\/auth\/sign-in/);
   await signIn(page, "outsider");
-  await page.getByRole("link", { name: "Register a supplier business" }).click();
+  await page.getByRole("navigation", { name: "Application navigation" }).getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Supplier business profile and verification", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Supplier business profile", exact: true })).toBeVisible();
   await expect(page.getByText("Not submitted")).toBeVisible();
   await page.getByLabel("Business name").fill("Synthetic Phase 12A Parts");

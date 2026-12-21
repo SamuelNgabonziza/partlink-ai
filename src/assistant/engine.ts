@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isFitEvidenceFollowUp } from "./evidence-follow-up.ts";
 import { guideConversation } from "./conversation.ts";
 import { assistantInput, assistantOutput, alternativesOutput, clarificationOutput, compatibilityOutput,
   discoveryOutput, estimateOutput, identificationOutput, intentOutput, offersOutput } from "./contracts.ts";
@@ -64,12 +65,13 @@ export function createAssistantEngine({ adapter }: { adapter?: GuidanceAdapter }
 
   async function guide(request: z.input<typeof assistantInput>, scope: AssistantSession = { signal: AbortSignal.timeout(6500) }) {
     const input = assistantInput.parse(request);
-    const conversation = guideConversation(input, Boolean(scope.account));
+    const evidenceFollowUp = isFitEvidenceFollowUp(input);
+    const conversation = evidenceFollowUp ? undefined : guideConversation(input, Boolean(scope.account));
     if (conversation) return assistantOutput.parse({ mode: "local", task: "understand", usedTools: ["understand"], ...conversation });
     const scopeInput = { ...input, privatePartId: scope.account ? input.privatePartId : undefined, requestId: scope.account ? input.requestId : undefined };
     const { message, modelId, ranking, partId, privatePartId, requestId, estimate } = scopeInput;
     const intent = await tools.understand.run({ message, modelId, ranking, partId, privatePartId, requestId, estimate }, scope);
-    const task = input.task ?? intent.task;
+    const task = input.task ?? (evidenceFollowUp ? "compatibility" : intent.task);
     const usedTools: Task[] = ["understand"];
     const result: AssistantResult = { mode: "local", label: headings[task], task, usedTools, intent,
       summary: "Add the model from the device label or a replacement identifier to begin.", actions: nextActions(scopeInput, scope) };
@@ -129,7 +131,7 @@ export function createAssistantEngine({ adapter }: { adapter?: GuidanceAdapter }
     if (privatePartId && result.compatibility?.part) result.actions.unshift({ kind: "private-part", label: "Review this private part in PartGraph",
       href: "/account/catalogue/" + encodeURIComponent(privatePartId), confirmation: false });
     result.actions = result.actions.slice(0, 5);
-    if (!adapter || (adapter.kind === "live" && (!scope.account || privatePartId || requestId || ["catalogue", "offers", "estimate"].includes(task)))) {
+    if (evidenceFollowUp || !adapter || (adapter.kind === "live" && (!scope.account || privatePartId || requestId || ["catalogue", "offers", "estimate"].includes(task)))) {
       return assistantOutput.parse(result);
     }
     const choices: Emphasis[] = ["verify-id"];

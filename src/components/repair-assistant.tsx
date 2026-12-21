@@ -8,6 +8,7 @@ import type { AssistantInput, AssistantResult, Task } from "../assistant/contrac
 import { readBrowserRanking } from "./use-part-adapt";
 import { formatMoney } from "../workflow/quotation";
 import type { Currency } from "../workflow/quotation";
+import { asksForFitEvidence } from "../assistant/evidence-follow-up";
 import { Brand } from "./brand";
 import { Feedback } from "./ui";
 import { AssistantMarketplaceResults } from "./assistant-marketplace-results";
@@ -325,7 +326,7 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
             {assessment.matching.length > 0 && <p><strong>Matches </strong>{assessment.matching.join(", ")}</p>}
             {assessment.conflicting.length > 0 && <p><strong>Conflicts </strong>{assessment.conflicting.join(", ")}</p>}
             {assessment.missing.length > 0 && <p><strong>Still needed </strong>{assessment.missing.join(", ")}</p>}
-            <Evidence records={assessment.evidence} />
+            <Evidence key={turns.length} records={assessment.evidence} expanded={asksForFitEvidence(turns.at(-1)?.question ?? "")} />
           </div>}
           {question && <section className="assistant-card assistant-question" aria-label="Configuration question">
             <h3>{question.label}</h3><p>{question.reason}</p>
@@ -410,9 +411,9 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
   </div>;
 }
 
-function Evidence({ records }: { records: NonNullable<AssistantResult["compatibility"]>["evidence"] }) {
+function Evidence({ records, expanded }: { records: NonNullable<AssistantResult["compatibility"]>["evidence"]; expanded?: boolean }) {
   if (!records.length) return null;
-  return <details className="disclosure"><summary>Review evidence</summary><ul>{records.map((item, i) => <li key={item.locator + i}>
+  return <details className="disclosure" open={expanded || undefined}><summary>Review evidence</summary><ul>{records.map((item, i) => <li key={item.locator + i}>
     {item.url ? <a href={item.url} target="_blank" rel="noreferrer">{item.publisher} · {item.locator}</a> : <span>{item.publisher} · {item.locator}</span>}
     {" · " + pretty(item.disposition)}</li>)}</ul></details>;
 }

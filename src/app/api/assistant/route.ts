@@ -2,6 +2,7 @@ import "server-only";
 
 import { assistantInput, assistantOutput } from "../../../assistant/contracts";
 import { clientKey, containsSensitiveText, EndpointError, expectedOrigin, makeAssistantLimiter, readAssistantBody, within } from "../../../assistant/endpoint";
+import { isFitEvidenceFollowUp } from "../../../assistant/evidence-follow-up";
 import { createAssistantEngine } from "../../../assistant/engine";
 import { configuredGuidanceAdapter } from "../../../assistant/gemini";
 import { configuredMarketplaceModel } from "../../../assistant/gemini-marketplace";
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
     const config = authConfig();
     const training = assistantTrainingFixturesEnabled();
     let reviewed: ReturnType<typeof readReviewedContext> | undefined;
-    const marketplace = !data.task && !data.estimate && !data.requestId && !data.privatePartId && isMarketplaceQuestion(data.message, data.marketplaceContext);
+    const marketplace = !data.task && !data.estimate && !data.requestId && !data.privatePartId && !isFitEvidenceFollowUp(data) && isMarketplaceQuestion(data.message, data.marketplaceContext);
     const external = marketplace && data.sharePublicMarketplaceQuestion && !externalLimit(accountId ?? clientKey(request), 6) ? marketplaceModel : undefined;
     const marketplaceDeadline = external ? AbortSignal.any([request.signal, AbortSignal.timeout(16_000)]) : deadline;
     const result = await within(marketplace ? guideMarketplace(data, findMarketplaceOffers, marketplaceDeadline, external)

@@ -1,5 +1,6 @@
 "use server";
 
+import { evaluationNotice, frontierEvaluation } from "../../../auth/frontier-evaluation";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { assistantTrainingFixturesEnabled } from "../../../assistant/training";
@@ -9,6 +10,7 @@ import { readSourcingCommand } from "../../../workflow/reverse-sourcing";
 import { uuid } from "../../../sync/contracts";
 
 export async function changeSourcing(_previous: { error?: string }, form: FormData): Promise<{ error?: string }> {
+  if (frontierEvaluation() && form.get("action") !== "create") return { error: evaluationNotice };
   const { auth, user } = await requireAccount();
   if (form.get("actor") !== user.id) return { error: "Your account changed. Reopen the sourcing workspace." };
   const profile = await accountProfile(auth.client, user);

@@ -1,6 +1,6 @@
 import { ApplicationFrame } from "../../components/application-frame";
 import Link from "next/link";
-import { previewQuota } from "../../assistant/preview-quota";
+import { hostedMarketplaceQuota } from "../../assistant/preview-quota";
 import { assistantLoopbackFixtureOrigin, assistantTrainingFixturesEnabled } from "../../assistant/training";
 import { currentAccount, currentWorkspaceIdentity } from "../../auth/server";
 import { AppearanceToggle } from "../../components/appearance";
@@ -18,7 +18,7 @@ export default async function AssistantPage() {
   const identity = account ? await currentWorkspaceIdentity() : null;
   const owner = account?.user.id;
   const local = !process.env.VERCEL_ENV && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(process.env.PARTLINK_AUTH_ORIGIN ?? "http://127.0.0.1:3000").hostname);
-  const modelConsentAvailable = ((local || previewQuota()) && process.env.PARTLINK_MARKETPLACE_GEMINI === "free-approved") ||
+  const modelConsentAvailable = ((local || hostedMarketplaceQuota()) && process.env.PARTLINK_MARKETPLACE_GEMINI === "free-approved" && Boolean(process.env.GEMINI_API_KEY)) ||
     (process.env.PARTLINK_LOCAL_MARKETPLACE_MODEL === "1" && Boolean(assistantLoopbackFixtureOrigin()));
   const actions = <><AppearanceToggle />{identity ? <ProfileMenu identity={identity} avatar /> :
     <Link href="/auth/sign-in?next=%2Fassistant" prefetch={false}>Sign in</Link>}</>;

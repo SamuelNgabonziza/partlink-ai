@@ -1,11 +1,13 @@
 "use server";
 
+import { evaluationNotice, frontierEvaluation } from "../../../auth/frontier-evaluation";
 import { redirect } from "next/navigation";
 import { requireAccount } from "../../../auth/server";
 import { uuid } from "../../../sync/contracts";
 import { orderActions, orderPath } from "../../../workflow/market-order";
 
 export async function saveOrder(_state: { error?: string }, form: FormData): Promise<{ error?: string }> {
+  if (frontierEvaluation()) return { error: evaluationNotice };
   const { auth, user } = await requireAccount();
   const id = form.get("id");
   const operation = form.get("operation");

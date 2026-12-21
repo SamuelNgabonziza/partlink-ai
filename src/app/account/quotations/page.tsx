@@ -1,3 +1,4 @@
+import { evaluationNotice, frontierEvaluation } from "../../../auth/frontier-evaluation";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -52,6 +53,7 @@ export default async function CommercialQuotes({ searchParams }: {
   return <AuthShell wide title="Marketplace quotations" description="Send requests and review agreed terms with your supplier."
     identity={identity}>
     <div className="commercial-quotes stack" data-quotation-workspace={selected ? "" : undefined}>
+      {frontierEvaluation() && <Feedback>{evaluationNotice}</Feedback>}
       <nav className="actions" aria-label="Quotation navigation">
         {(listing || request) && <Link href={quotationPath} prefetch={false}>All quotations</Link>}
         <Link href={marketplacePath} prefetch={false}>Browse marketplace</Link>
@@ -90,6 +92,7 @@ export default async function CommercialQuotes({ searchParams }: {
           {selected.state === "accepted" && selected.buyer && terms && <Panel title="Marketplace order">
             {!orders ? <Feedback error>Order status could not be loaded. Refresh to try again.</Feedback> :
               orders[0] ? <Link href={orderPath + "?order=" + orders[0].id} prefetch={false}>View order</Link> :
+                frontierEvaluation() ? <p>Placing orders is paused during this evaluation.</p> :
                 orderWindowClosed(terms.validUntil) ? <p>The order window for this quotation has expired.</p> :
                   <MarketOrderForm actor={user.id} id={selected.id} operation={randomUUID()} version={terms.quoteVersion}
                     action="place" label="Place order and reserve stock" confirmation="I confirm the accepted terms and want to reserve the parts." />}

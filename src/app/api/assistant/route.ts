@@ -5,7 +5,7 @@ import { clientKey, containsSensitiveText, EndpointError, expectedOrigin, makeAs
 import { createAssistantEngine } from "../../../assistant/engine";
 import { configuredGuidanceAdapter } from "../../../assistant/gemini";
 import { configuredMarketplaceModel } from "../../../assistant/gemini-marketplace";
-import { previewQuota } from "../../../assistant/preview-quota";
+import { hostedMarketplaceQuota } from "../../../assistant/preview-quota";
 import { guideMarketplace } from "../../../assistant/marketplace-guide";
 import { isMarketplaceQuestion } from "../../../assistant/marketplace-service";
 import { findMarketplaceOffers } from "../../../database/marketplace";
@@ -23,7 +23,7 @@ const adapter = configuredGuidanceAdapter({
 const engine = createAssistantEngine(adapter ? { adapter } : undefined);
 const fixtureOrigin = process.env.PARTLINK_LOCAL_MARKETPLACE_MODEL === "1" ? assistantLoopbackFixtureOrigin() : undefined;
 const localMarketplace = !process.env.VERCEL_ENV && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(authConfig()?.origin ?? "https://partlink.invalid").hostname);
-const hostedQuota = previewQuota();
+const hostedQuota = hostedMarketplaceQuota();
 const marketplaceModel = fixtureOrigin
   ? configuredMarketplaceModel({ PARTLINK_MARKETPLACE_GEMINI: "free-approved", GEMINI_API_KEY: "controlled-fixture" },
     (_url, init) => fetch(fixtureOrigin + "/partlink-test/marketplace-model", init), "controlled")

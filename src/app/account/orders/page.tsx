@@ -1,3 +1,4 @@
+import { evaluationNotice, frontierEvaluation } from "../../../auth/frontier-evaluation";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -28,6 +29,7 @@ export default async function Orders({ searchParams }: { searchParams: Promise<{
   const selected = order ? rows?.[0] : undefined;
   return <AuthShell wide title="Marketplace orders" description="Track reservations, fulfilment and receipt." identity={identity}>
     <div className="stack" data-quotation-workspace={selected ? "" : undefined} style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+      {frontierEvaluation() && <Feedback>{evaluationNotice}</Feedback>}
       <nav className="actions" aria-label="Order navigation">
         {selected && <Link href={orderPath} prefetch={false}>All orders</Link>}
         <Link href={quotationPath} prefetch={false}>Marketplace quotations</Link>
@@ -77,7 +79,7 @@ function OrderDetail({ order, actor }: { order: MarketOrder; actor: string }) {
       <PrintQuotationButton label="Print or save order summary as PDF" />
       <QuotationPrintDocument title="PartLink AI order summary"><OrderFacts order={order} /></QuotationPrintDocument>
     </Panel>
-    {availableOrderActions(order).length > 0 && <Panel title="Order actions">
+    {!frontierEvaluation() && availableOrderActions(order).length > 0 && <Panel title="Order actions">
       {availableOrderActions(order).map(action => <details className="disclosure" key={order.version + "-" + action}>
         <summary>{orderActions[action]}</summary>
         <MarketOrderForm actor={actor} id={order.id} operation={randomUUID()} version={order.version} action={action}

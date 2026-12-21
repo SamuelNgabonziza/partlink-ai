@@ -18,8 +18,8 @@ export async function proxy(request: NextRequest) {
   if (preview && request.nextUrl.origin !== preview.origin) return privateResponse(new NextResponse("Use the configured Preview address", { status: 403 }));
   let response = NextResponse.next({ request });
   if (!preview && (request.headers.has("next-action") ||
-    !(["/", "/about", "/guest", "/assistant", "/onboarding", "/account"].includes(path) ||
-      path.startsWith("/account/") || /^\/auth\/(sign-in|sign-up|forgot|verify|confirm|reset)$/.test(path)))) return response;
+    !(["/", "/home", "/about", "/guest", "/assistant", "/onboarding", "/account", "/supplier-offers"].includes(path) ||
+      path.startsWith("/account/") || path.startsWith("/supplier-offers/") || /^\/auth\/(sign-in|sign-up|forgot|verify|confirm|reset)$/.test(path)))) return response;
   if (preview && (path === "/auth/sign-in" || (path === "/auth/callback/google" && request.method === "GET"))) {
     return privateResponse(response);
   }

@@ -21,7 +21,7 @@ type SavedChat = {
 };
 
 type Selection = Pick<AssistantInput, "modelId" | "partId" | "privatePartId" | "configuration" | "requestId" | "category">;
-export function RepairAssistant({ owner, training, modelConsentAvailable }: { owner: string | undefined; training: boolean; modelConsentAvailable: boolean }) {
+export function RepairAssistant({ owner, training, modelConsentAvailable, profileName }: { owner: string | undefined; training: boolean; modelConsentAvailable: boolean; profileName?: string | undefined }) {
   const [message, setMessage] = useState("");
   const [selection, setSelection] = useState<Selection>({});
   const [contextLabel, setContextLabel] = useState("");
@@ -29,6 +29,10 @@ export function RepairAssistant({ owner, training, modelConsentAvailable }: { ow
   const [history, setHistory] = useState<SavedChat[]>([]);
   const [chatId, setChatId] = useState("");
   const [drawer, setDrawer] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setDrawer(window.matchMedia("(min-width: 1000px)").matches));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const [attachment, setAttachment] = useState<File>();
   const [preview, setPreview] = useState("");
   const [attachmentMenu, setAttachmentMenu] = useState(false);
@@ -217,7 +221,7 @@ export function RepairAssistant({ owner, training, modelConsentAvailable }: { ow
         {!history.length && <p>No conversations in this tab yet.</p>}
       </aside>}
       <div className="chat-timeline" ref={scroller} tabIndex={0} aria-label="Conversation">
-        {!turns.length && !pending && <p className="chat-welcome">Ask about repairs, part compatibility, or equipment on the marketplace.</p>}
+        {!turns.length && !pending && <p className="chat-reply chat-welcome">{profileName ? "Hi " + profileName + ". How can I help you today?" : "How can I help you today?"}</p>}
         {turns.map((turn, index) => <div className="chat-turn" key={index}>
           <p className="chat-user">{turn.question}</p>
           {(index !== turns.length - 1 || !result) && <div className="chat-reply">
@@ -292,7 +296,7 @@ export function RepairAssistant({ owner, training, modelConsentAvailable }: { ow
       </div>
     </div>
     <form className="chat-composer" onSubmit={event => { event.preventDefault(); void ask(); }}>
-      {modelConsentAvailable && <details className="chat-consent"><summary>{publicConsent ? "Gemini enabled for public searches" : "AI processing preferences"}</summary>
+      {modelConsentAvailable && <details className="chat-consent"><summary>{publicConsent ? "Gemini on" : "Gemini off"}</summary>
         <label className="check"><input type="checkbox" checked={publicConsent} onChange={event => setPublicConsent(event.target.checked)} />
           Use Gemini for public marketplace searches. Google may review and use free-tier prompts to improve its services. Share public search details only.</label>
       </details>}

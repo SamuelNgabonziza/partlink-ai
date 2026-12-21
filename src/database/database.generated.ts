@@ -827,6 +827,8 @@ export type Database = {
       marketplace_quote_enabled: { Args: { p_listing: string }; Returns: boolean }
       manage_marketplace_quote: { Args: { command: Json }; Returns: string }
       read_marketplace_quotes: { Args: { p_request?: string }; Returns: Json }
+      marketplace_photo_path: { Args: { p_listing: string; p_owned?: boolean }; Returns: string | null }
+      marketplace_photo_ids: { Args: { p_listings: string[] }; Returns: string[] }
       find_marketplace_offers: { Args: { p_filters: Json }; Returns: Json }
       get_marketplace_offer: { Args: { p_listing: string }; Returns: Json }
       get_marketplace_supplier: { Args: { p_supplier: string }; Returns: Json }

@@ -1,3 +1,4 @@
+import { ApplicationFrame } from "../../components/application-frame";
 import Link from "next/link";
 import { previewQuota } from "../../assistant/preview-quota";
 import { assistantLoopbackFixtureOrigin, assistantTrainingFixturesEnabled } from "../../assistant/training";
@@ -20,8 +21,8 @@ export default async function AssistantPage() {
   const local = !process.env.VERCEL_ENV && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(process.env.PARTLINK_AUTH_ORIGIN ?? "http://127.0.0.1:3000").hostname);
   const modelConsentAvailable = ((local || previewQuota()) && process.env.PARTLINK_MARKETPLACE_GEMINI === "free-approved") ||
     (process.env.PARTLINK_LOCAL_MARKETPLACE_MODEL === "1" && Boolean(assistantLoopbackFixtureOrigin()));
-  const assistant = <RepairAssistant owner={owner} training={assistantTrainingFixturesEnabled()} modelConsentAvailable={modelConsentAvailable} />;
-  return <>
+  const assistant = <RepairAssistant owner={owner} training={assistantTrainingFixturesEnabled()} modelConsentAvailable={modelConsentAvailable} profileName={identity?.name} />;
+  return <ApplicationFrame label="PartLink AI">
     <a className="skip-link" href="#assistant-main">Skip to content</a>
     <header className="catalogue-nav">
       <Link href={owner ? "/account/workspace" : "/guest"} aria-label="PartLink repair workspace" prefetch={false}><Brand /></Link>
@@ -31,5 +32,5 @@ export default async function AssistantPage() {
     <main className="content catalogue-content chat-main" id="assistant-main" tabIndex={-1}>
       {owner ? <><VerifiedSessionNotice owner={owner} /><CataloguePrivacy owner={owner}>{assistant}</CataloguePrivacy></> : assistant}
     </main>
-  </>;
+  </ApplicationFrame>;
 }

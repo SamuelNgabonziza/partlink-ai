@@ -1,3 +1,5 @@
+import Image from "next/image";
+import { marketplacePhotoUrl, publishedPhotoIds } from "../../../database/marketplace-photos";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Package, ShieldCheck } from "lucide-react";
@@ -30,7 +32,9 @@ export default async function MarketplaceProduct({ params }: { params: Promise<{
     : undefined]);
   const evidence = reviewed && evidenceForImport({ manufacturer: offer.manufacturer, model: offer.model,
     partNumber: offer.part_number, category: offer.category.toLowerCase() }, reviewed.catalogue);
+  const photos = await publishedPhotoIds([offer.listing_id]);
   return <AuthShell wide title={offer.component_name} description={offer.manufacturer + " · " + offer.model} identity={identity}>
+    {photos.has(offer.listing_id) && <Image src={marketplacePhotoUrl(offer.listing_id)} alt={offer.component_name} width={700} height={440} unoptimized className="market-product-photo" />}
     <div className="stack marketplace">
       <Link href={marketplacePath} prefetch={false}>Back to marketplace</Link>
       <Panel title="Published offer" icon={Package}>

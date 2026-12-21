@@ -23,6 +23,7 @@ export async function startSourcingDatabase(users, roles, suppliers) {
       grant usage on schema auth to anon, authenticated, service_role;
       create function auth.uid() returns uuid language sql as $$ select (nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub')::uuid $$;
       create function auth.jwt() returns jsonb language sql as $$ select nullif(current_setting('request.jwt.claims',true),'')::jsonb $$;`).simple();
+    await db.unsafe(await readFile(new URL("tests/fixtures/storage-bootstrap.sql", root), "utf8")).simple();
     const migrations = new URL("supabase/migrations/", root);
     for (const migration of (await readdir(migrations)).filter(file => file.endsWith(".sql")).sort()) {
       await db.unsafe(await readFile(new URL(migration, migrations), "utf8")).simple();

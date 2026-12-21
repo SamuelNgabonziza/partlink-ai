@@ -1,9 +1,9 @@
 const routes = new Set([
-  "/account/workspace", "/assistant", "/supplier-offers", "/account/catalogue",
+  "/home", "/account/workspace", "/assistant", "/supplier-offers", "/account/catalogue",
   "/account/sourcing", "/account/quotations", "/account/orders", "/account/supplier", "/account/supplier/inventory",
 ]);
 
-export const dashboardPath = "/account/workspace";
+export const dashboardPath = "/home";
 
 export function applicationDestination(value: unknown): string {
   if (typeof value !== "string" || value.length > 170) return dashboardPath;

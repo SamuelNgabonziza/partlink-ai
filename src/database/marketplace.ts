@@ -13,7 +13,7 @@ export type MarketplaceOffer = PublicSupplier & {
 };
 export type MarketplaceResult = Omit<MarketplaceOffer, "specifications"> & { match: "exact-identifier" | "potential-alternative" | "search-result" };
 
-function marketplaceClient() {
+export function marketplaceClient() {
   const config = authConfig();
   if (!config) throw new Error("Marketplace is not configured.");
   return createClient<Database>(config.url, config.key, {

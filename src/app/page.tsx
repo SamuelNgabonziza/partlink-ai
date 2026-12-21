@@ -12,6 +12,6 @@ export const metadata = publicMetadata(
 );
 
 export default async function Page() {
-  if (await currentAccount()) redirect("/account/workspace");
+  if (await currentAccount()) redirect("/home");
   return <Workspace catalogueContext={await readWorkspaceCatalogue()} />;
 }

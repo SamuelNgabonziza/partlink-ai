@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { Package, Boxes } from "lucide-react";
+import { founderPreview } from "../../../../auth/founder-preview.mjs";
+import { photosEnabled } from "../../../../database/marketplace-photos";
+import { MarketplacePhotoForm } from "../../../../components/marketplace-photo-form";
 import { AuthShell } from "../../../../components/auth-shell";
 import { VerifiedSessionNotice } from "../../../../components/auth-form";
 import { Feedback, Panel } from "../../../../components/ui";
@@ -14,7 +17,7 @@ import { formatMoney, isCurrency } from "../../../../workflow/quotation";
 import "./inventory.css";
 
 export const metadata = { title: "Supplier inventory | PartLink AI", robots: { index: false, follow: false } };
-type Search = { q?: string; stock?: string; page?: string; edit?: string; saved?: string; add?: string; added?: string };
+type Search = { q?: string; stock?: string; page?: string; edit?: string; saved?: string; photo?: string; add?: string; added?: string };
 const when = (value: string) => new Intl.DateTimeFormat("en-UG", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Kampala",
 }).format(new Date(value));
@@ -38,7 +41,7 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
   const stockResult = stockIds.length ? await auth.client.rpc("read_inventory_reservations", { p_stock: stockIds }) : null;
   const stock = stockResult?.data as Record<string, { reserved: number; available: number; fulfilled: number }> | null;
   const selectedStock = record ? stock?.[record.id] : undefined;
-  const stored = record ? await auth.client.from("supplier_inventory").select("marketplace").eq("catalogue_id", record.id).maybeSingle() : null;
+  const stored = record ? await auth.client.from("supplier_inventory").select("marketplace,listing_id").eq("catalogue_id", record.id).maybeSingle() : null;
   const projection = stored?.data?.marketplace;
   const publication = projection && typeof projection === "object" && !Array.isArray(projection) ? projection : null;
   const eligible = business.data?.verification_status === "verified" &&
@@ -68,6 +71,8 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
             <p><Link href={link(page)} prefetch={false}>Close add part form</Link></p>
             <InventoryPartForm owner={user.id} />
           </Panel>}
+          {params.photo === "saved" && <Feedback>Photograph published.</Feedback>}
+          {params.photo === "removed" && <Feedback>Photograph removed.</Feedback>}
           {params.saved === "1" && record && <Feedback>Inventory saved.</Feedback>}
           {params.edit && !record && <Feedback error>This catalogue record is unavailable.</Feedback>}
           {record && <Panel title="Edit inventory" icon={Package} description={"Editing " + record.part_number}>
@@ -77,6 +82,8 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
               mayPublish={eligible && record.rights === "original"}
               marketplaceName={typeof publication?.name === "string" ? publication.name : record.category}
               declaresFit={publication?.declares_fit === true} />
+            {photosEnabled() && !founderPreview(process.env) && record.published && eligible && stored?.data?.listing_id &&
+              <MarketplacePhotoForm listing={stored.data.listing_id} owner={user.id} inventory={record.id} />}
           </Panel>}
           <dl className="inventory-totals">
             <div><dt>Total catalogue records</dt><dd>{data.summary.total}</dd></div>

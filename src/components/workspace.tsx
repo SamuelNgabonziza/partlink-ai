@@ -57,6 +57,7 @@ function recordNavigation(view: View, step: Step) {
   const path = view === "dashboard" ? "" : view === "job" ? "#repair/" + stepPaths[step] : "#" + view;
   if (path === window.location.hash) return;
   window.history.pushState(null, "", window.location.pathname + window.location.search + path);
+  window.dispatchEvent(new Event("partlink-workspace-navigation"));
 }
 
 function focusLabelUpload() {

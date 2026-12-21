@@ -69,7 +69,17 @@ select set_config('partlink.test_market_supplier',(select marketplace_id::text f
 select set_config('partlink.test_private_listing',(select i.listing_id::text from public.supplier_inventory i
   join public.catalogue_imports c on c.id=i.catalogue_id where c.part_number='LAB-12'),true);
 
+select set_config('partlink.test_photo_path', public.marketplace_photo_path(current_setting('partlink.test_market_listing')::uuid, false), true);
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000001302","is_anonymous":false}',true);
+select pg_temp.market_denied('insert into storage.objects values (''marketplace-photos'', current_setting(''partlink.test_photo_path''))','42501');
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000001301","is_anonymous":false}',true);
+select pg_temp.market_check(public.marketplace_photo_path(current_setting('partlink.test_private_listing')::uuid,true) is null,'private listing cannot attach a public photo');
+insert into storage.objects values ('marketplace-photos', current_setting('partlink.test_photo_path'));
+reset role;
 set local role anon;
+select pg_temp.market_check(exists(select from storage.objects where bucket_id='marketplace-photos' and name=current_setting('partlink.test_photo_path')),'public photo visible only during publication');
+select pg_temp.market_check(public.marketplace_photo_ids(array[current_setting('partlink.test_market_listing')::uuid]) = array[current_setting('partlink.test_market_listing')::uuid],'bounded photo lookup');
 select pg_temp.market_check(jsonb_array_length(public.find_marketplace_offers())=21,'twenty results plus one pagination sentinel');
 select pg_temp.market_check(jsonb_array_length(public.find_marketplace_offers('{"page":2}'))=5,'remaining items on second page');
 select pg_temp.market_check(not exists(select from jsonb_array_elements(public.find_marketplace_offers()) with ordinality a(v,i)
@@ -127,6 +137,7 @@ select pg_temp.market_check(pg_temp.market_save(10,1,'KES',false,false)=2,'owner
 reset role;
 set local role anon;
 select pg_temp.market_check(public.get_marketplace_offer(current_setting('partlink.test_market_listing')::uuid) is null,'withdrawal reflected in detail');
+select pg_temp.market_check(not exists(select from storage.objects where bucket_id='marketplace-photos' and name=current_setting('partlink.test_photo_path')),'withdrawal invalidates the old image path');
 reset role;
 
 set local role service_role;

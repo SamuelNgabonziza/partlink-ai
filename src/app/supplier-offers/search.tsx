@@ -1,3 +1,5 @@
+import Image from "next/image";
+import { marketplacePhotoUrl, publishedPhotoIds } from "../../database/marketplace-photos";
 import Link from "next/link";
 import { Package, Search } from "lucide-react";
 import { AuthShell } from "../../components/auth-shell";
@@ -27,6 +29,7 @@ export async function MarketplaceSearch({ params, path, supplier }: {
   const advanced = Object.entries(form).some(([key, value]) => key !== "q" && value && !(key === "sort" && value === "relevant"));
   const filtered = Boolean(form.q || advanced);
   const data = issue ? [] : await findMarketplaceOffers(filter.query).catch(() => null);
+  const photoIds = await publishedPhotoIds(data?.slice(0, 20).map(offer => offer.listing_id) ?? []);
   return <AuthShell wide title={supplier?.supplier_name ?? "Supplier marketplace"}
     description={supplier ? "Verified supplier · " + supplier.locality + ", " + supplier.country_code :
       "Browse published parts from verified suppliers. Availability and prices are supplier-reported."}>
@@ -66,6 +69,7 @@ export async function MarketplaceSearch({ params, path, supplier }: {
       </Panel>
       <Panel title="Published offers" icon={Package}>
         {!issue && (data ? data.length ? <ul className="marketplace-wide marketplace-results">{data.slice(0, 20).map(offer => <li className="marketplace-card" key={offer.listing_id}>
+            {photoIds.has(offer.listing_id) && <Image src={marketplacePhotoUrl(offer.listing_id)} alt={offer.component_name} width={420} height={260} unoptimized className="market-product-photo" />}
             <p className="hint">{matchLabels[offer.match]}</p>
             <h2><Link href={marketplacePath + "/" + offer.listing_id} prefetch={false}>{offer.component_name}</Link></h2>
             <p>{offer.manufacturer} · {offer.model} · <span translate="no">{offer.part_number}</span></p>

@@ -55,6 +55,7 @@ try {
     const database = postgres({ ...localServer, database: name });
     try {
       await database.unsafe(bootstrap).simple();
+      await database.unsafe(await readFile(new URL("tests/fixtures/storage-bootstrap.sql", root), "utf8")).simple();
       for (const migration of migrations) {
         const sql = await readFile(new URL(migration, migrationFolder), "utf8");
         await database.begin(async transaction => { await transaction.unsafe(sql).simple(); });

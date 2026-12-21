@@ -26,7 +26,7 @@ function explicitLimits(message: string) {
 
 export function resolveMarketplaceFilters(message: string, prior: MarketplaceContext = {}, proposed: MarketplaceContext = {}): MarketplaceContext {
   const { currency: explicitCurrency, amount } = explicitLimits(message);
-  const newQuery = message.match(/\b(?:find me|look for|looking for|search for|show me|find|buy|i need|i want)\s+(?:(?:a|an|some|the)\s+)?([^?.!;]+?)(?:\s+(?:under|below|up to|in stock|near|for under|within)\b|[?.!;]|$)/i)?.[1]?.trim();
+  const newQuery = message.match(/\b(?:find me|look for|looking for|search for|show me|find|buy|i need|i want)\s+(?:(?:a|an|some|the)\s+)?([^?.!;]+?)(?:\s+(?:(?:for\s+)?(?:under|below|up to|at most|within)|in stock|near)\b|[?.!;]|$)/i)?.[1]?.trim();
   const subject = newQuery?.replace(/\s+(?:on|in|from)\s+(?:the\s+)?(?:partlink\s+)?marketplace\s*$/i, "");
   const query = subject && !/^(?:products|offers|equipment|suppliers\b.*|cheaper.*|these.*|published.*|anything.*|all.*)$/i.test(subject)
     ? subject.slice(0, 120) : undefined;

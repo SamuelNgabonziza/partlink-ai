@@ -128,3 +128,11 @@ test("simultaneous identical public plans share one provider request", async () 
   assert.equal(plans[0].modelId, "gemini-3.5-flash-lite");
   assert.deepEqual(plans[0], plans[1]);
 });
+
+test("an up-to phrase does not enter the marketplace product search", async () => {
+  const answer = await guideMarketplace({ message: "Find a digital multimeter for up to UGX 120,000." },
+    async () => [], AbortSignal.timeout(1500));
+  assert.equal(answer.marketplace.filters.q, "digital multimeter");
+  assert.equal(answer.marketplace.filters.currency, "UGX");
+  assert.equal(answer.marketplace.filters.max, "120000");
+});

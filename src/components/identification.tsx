@@ -226,7 +226,7 @@ export function Identification({ initialQuery = "", onConfirm, ranking, privateO
                 setStatus("Scan cancelled. Your crop is still here.");
               } else void scanImage();
             }}>{scanning ? "Cancel scan" : "Read cropped label"}</button>
-            {scanning && <Feedback>Reading the crop locally…</Feedback>}
+            {scanning && <Feedback>Reading the crop on this device. The first scan may take a minute to load the label reader.</Feedback>}
           </>}
           {scan && <form className="stack divider" onSubmit={event => {
             event.preventDefault();

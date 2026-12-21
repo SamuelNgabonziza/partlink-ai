@@ -96,7 +96,8 @@ type Reading = { text: string; confidence: number };
 export async function recogniseLabel(canvas: HTMLCanvasElement, signal: AbortSignal,
   shouldRetry: (read: Reading) => boolean = () => false) {
   const started = performance.now();
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(25_000)]);
+  // A first scan loads the OCR engine and language data before recognition starts.
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(75_000)]);
   deadline.throwIfAborted();
   let worker: Awaited<ReturnType<typeof import("tesseract.js")["createWorker"]>> | undefined;
   let first: Reading | undefined;
@@ -142,6 +143,9 @@ export async function recogniseLabel(canvas: HTMLCanvasElement, signal: AbortSig
     return { ...result, elapsedMs: Math.round(performance.now() - started) };
   } catch (error) {
     if (first && !signal.aborted) return { ...first, passes: 1, elapsedMs: Math.round(performance.now() - started) };
+    if (deadline.aborted && !signal.aborted) {
+      throw new Error("Label reading took too long. Check your connection, retry, or type the identifier.");
+    }
     throw error;
   } finally {
     finished = true;

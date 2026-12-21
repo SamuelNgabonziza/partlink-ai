@@ -373,6 +373,7 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
         <button className="button secondary" type="button" disabled={scanning} onClick={() => void readAttachment()}>{scanning ? "Reading…" : "Read label on this device"}</button>
         <button className="button quiet" type="button" onClick={() => { attachmentRequest.current?.abort(); setAttachment(undefined); setPreview(""); }}>Remove</button>
       </div>}
+      {scanning && <Feedback>The first scan may take a minute to load the label reader. Your image stays on this device.</Feedback>}
       {attachmentMenu && <div className="chat-attachment-menu">
         <button type="button" className="button secondary" onClick={() => fileInput.current?.click()}>Select label image</button>
         <p className="hint">PNG, JPEG or WebP, up to 8 MB. Images stay on this device. PDF and document reading is unavailable.</p>

@@ -35,7 +35,7 @@ const marketplaceModel = fixtureOrigin
     PARTLINK_MARKETPLACE_GEMINI_DAILY_LIMIT: process.env.PARTLINK_MARKETPLACE_GEMINI_DAILY_LIMIT,
     PARTLINK_MARKETPLACE_GEMINI_MINUTE_LIMIT: process.env.PARTLINK_MARKETPLACE_GEMINI_MINUTE_LIMIT,
     get GEMINI_API_KEY() { return process.env.GEMINI_API_KEY; } }, fetch, "live",
-  localMarketplace && process.env.PARTLINK_LOCAL_GEMINI_EVIDENCE === "1"
+  (hostedQuota || localMarketplace && process.env.PARTLINK_LOCAL_GEMINI_EVIDENCE === "1")
     ? event => console.info("PartLink Gemini evaluation", JSON.stringify(event)) : undefined, hostedQuota) : undefined;
 const limited = makeAssistantLimiter();
 const externalLimit = makeAssistantLimiter();
@@ -63,24 +63,29 @@ export async function POST(request: Request) {
     if (accountId && !account) return reply({ error: "Your account session has changed. Reopen the assistant." }, 401);
     const accountWait = accountId && limited("account:" + accountId, 30);
     if (accountWait) return reply({ error: "Too many account requests. Wait a moment before trying again." }, 429, accountWait);
+    const role = account?.canManageInventory ? "supplier" : account?.canCreateRequest ? "technician" : account ? "consumer" : "guest";
     const data = account ? incoming.data : { ...incoming.data, privatePartId: undefined, requestId: undefined };
     const config = authConfig();
     const training = assistantTrainingFixturesEnabled();
     let reviewed: ReturnType<typeof readReviewedContext> | undefined;
     const marketplace = !data.task && !data.estimate && !data.requestId && !data.privatePartId && !isFitEvidenceFollowUp(data) && isMarketplaceQuestion(data.message, data.marketplaceContext);
     const guidance = !marketplace && !data.privatePartId && !data.requestId && !data.modelId && !data.partId &&
-      !isFitEvidenceFollowUp(data) ? guideConversation(data, Boolean(account)) : undefined;
+      !isFitEvidenceFollowUp(data) ? guideConversation(data, Boolean(account), role === "supplier" || role === "technician" ? role : undefined) : undefined;
     const publicGuidance = guidance && !guidance.conversation && publicSearchText(data.message) &&
       !/\b(?:my|our|current|this)\s+(?:order|quotation|quote|listing|profile|invoice|delivery|request)\b/i.test(data.message)
       ? guidance : undefined;
-    const external = (marketplace || publicGuidance) && data.sharePublicMarketplaceQuestion && !externalLimit(accountId ?? clientKey(request), 6) ? marketplaceModel : undefined;
+    const eligible = (marketplace || publicGuidance) && data.sharePublicMarketplaceQuestion;
+    const external = eligible && !externalLimit(accountId ?? clientKey(request), 6) ? marketplaceModel : undefined;
+    if (hostedQuota && eligible && !external) {
+      console.info("PartLink Gemini routing", JSON.stringify({ outcome: marketplaceModel ? "request-limit" : "configuration" }));
+    }
     const marketplaceDeadline = external ? AbortSignal.any([request.signal, AbortSignal.timeout(16_000)]) : deadline;
     const result = await within(marketplace ? guideMarketplace(data, findMarketplaceOffers, marketplaceDeadline, external)
       : engine.guide(data, { signal: deadline, ...(account ? { account } : {}), reviewedOnly: !training,
       ...(config && !training ? { reviewed: (signal: AbortSignal) => reviewed ??= readReviewedContext(config.url, { training: false }, signal) } : {}),
     }), marketplace ? marketplaceDeadline : deadline);
     const rewritten = publicGuidance && external?.kind === "live" && external.converse
-      ? await within(external.converse(data.message, publicGuidance.summary, deadline), deadline).catch(() => null)
+      ? await within(external.converse(data.message, publicGuidance.summary, deadline, role), deadline).catch(() => null)
       : null;
     const validated = assistantOutput.safeParse(rewritten
       ? { ...result, summary: rewritten.text, mode: "model-guidance", conversationModelId: rewritten.modelId }

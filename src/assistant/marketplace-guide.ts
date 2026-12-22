@@ -44,9 +44,10 @@ export async function guideMarketplace(input: AssistantInput, read: ReadMarketpl
       offers: [], highlights: [], comparison: false } };
   }
 
-  const result = plan && model ? await optionalInference(deadline => model.explain(plan, search.offers, filters, deadline), signal, 6000) : null;
+  const result = plan && model && search.offers.length > 0 ? await optionalInference(deadline => model.explain(plan, search.offers, filters, deadline), signal, 6000) : null;
   const highlights = result ? validHighlights(search.offers, filters, result.highlights) : [];
-  const explanationVerified = result && (search.offers.length === 0 || highlights.length > 0);
+  const explanationVerified = result && highlights.length > 0;
+  const usedLiveSearch = Boolean(plan && model?.kind === "live");
   const comparison = /\b(?:compare|comparison|cheaper|cheapest|by price|prices|recommend|which one)\b/i.test(input.message);
   const contact = /\b(?:supplies it|contact (?:them|the supplier))\b/i.test(input.message);
   const specifications = /\bspecifications?\b/i.test(input.message) || !search.offers.length;
@@ -60,9 +61,9 @@ export async function guideMarketplace(input: AssistantInput, read: ReadMarketpl
   const followUp = explanationVerified && result.next === "ask-budget" && !filters.max
     ? "What currency and maximum budget should I use?"
     : explanationVerified && result.next === "ask-location" && !filters.location ? "Is there a town or country you want to search?" : undefined;
-  return { ...base, mode: explanationVerified && model?.kind === "live" ? "model-guidance" : "local",
-    marketplaceMode: explanationVerified ? (model?.kind === "live" ? "gemini" : "controlled") : "local",
-    marketplaceModelId: explanationVerified && model?.kind === "live" ? plan?.modelId : undefined,
+  return { ...base, mode: usedLiveSearch ? "model-guidance" : "local",
+    marketplaceMode: usedLiveSearch ? "gemini" : plan && model?.kind === "controlled" ? "controlled" : "local",
+    marketplaceModelId: usedLiveSearch ? plan?.modelId : undefined,
     summary, actions, followUp,
     marketplace: { filters, offers: search.offers, highlights: explanationVerified ? highlights : [], comparison } };
 }

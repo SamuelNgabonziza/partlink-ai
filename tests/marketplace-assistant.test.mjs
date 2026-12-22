@@ -151,7 +151,7 @@ test("public conversation reuses the shared Gemini budget and rejects outside li
   const model = configuredMarketplaceModel({ PARTLINK_MARKETPLACE_GEMINI: "free-approved", GEMINI_API_KEY: "test-only" },
     async (_url, init) => {
       const body = JSON.parse(init.body);
-      assert.deepEqual(Object.keys(JSON.parse(body.contents[0].parts[0].text)).sort(), ["guidance", "question"]);
+      assert.deepEqual(Object.keys(JSON.parse(body.contents[0].parts[0].text)).sort(), ["guidance", "question", "role"]);
       assert.equal(body.tools, undefined);
       return modelEnvelope([{ text: ++attempts === 1 ? "Hello! How can I help?" : "Visit https://example.org" }]);
     }, "controlled", undefined, async () => { reservations++; return true; });
@@ -170,4 +170,18 @@ test("equipment specification follow-ups keep the existing search and label gene
     async query => { assert.equal(query.q, "digital multimeter"); return []; }, AbortSignal.timeout(1000));
   assert.deepEqual(answer.marketplace.filters.q, "digital multimeter");
   assert.match(answer.summary, /For general electronics work/);
+});
+
+test("an empty Gemini search uses one reservation and logs only bounded outcome metadata", async () => {
+  const events = [];
+  let reservations = 0;
+  const model = configuredMarketplaceModel({ PARTLINK_MARKETPLACE_GEMINI: "free-approved", GEMINI_API_KEY: "test-only" },
+    async () => modelEnvelope([{ functionCall: { name: "search_marketplace", args: { q: "digital multimeter" } } }]),
+    "live", event => events.push(event), async () => { reservations++; return true; });
+  const result = await guideMarketplace({ message: "Find a digital multimeter", sharePublicMarketplaceQuestion: true },
+    async () => [], AbortSignal.timeout(1000), model);
+  assert.equal(result.marketplaceMode, "gemini");
+  assert.deepEqual(result.marketplace.offers, []);
+  assert.equal(reservations, 1);
+  assert.deepEqual(events, [{ model: "gemini-3.5-flash-lite", phase: "plan", status: 200, outcome: "response", functionCalled: true }]);
 });

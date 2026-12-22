@@ -19,7 +19,16 @@ export function hostedMarketplaceQuota() {
         body: JSON.stringify({ p_minute_limit: minute, p_daily_limit: daily }),
         cache: "no-store", redirect: "error", signal,
       });
-      return response.ok && await response.text() === "true";
-    } catch { return false; }
+      if (!response.ok) {
+        console.info("PartLink Gemini quota", JSON.stringify({ outcome: "rpc-http", status: response.status }));
+        return false;
+      }
+      const allowed = await response.text() === "true";
+      if (!allowed) console.info("PartLink Gemini quota", JSON.stringify({ outcome: "limit" }));
+      return allowed;
+    } catch {
+      console.info("PartLink Gemini quota", JSON.stringify({ outcome: signal.aborted ? "timeout" : "transport" }));
+      return false;
+    }
   };
 }

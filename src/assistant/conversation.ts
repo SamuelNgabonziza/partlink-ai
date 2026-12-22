@@ -18,7 +18,7 @@ export function guideConversation(input: AssistantInput, signedIn: boolean, role
   if (/^(?:thanks|thank you|cheers)[!.?]*$/.test(text.trim())) {
     return { label: "You're welcome", summary: "You're welcome. Ask if you'd like help with the next step.", actions: [] };
   }
-  if (/\b(?:what can you (?:do|help with)|what is partlink(?: ai)?|how (?:does|do i use) partlink|help me use partlink)\b/.test(text)) {
+  if (/\b(?:what can you (?:do|help with)|what can partlink(?: ai)? (?:do|help me do)|what is partlink(?: ai)?|how (?:does|do i use) partlink|help me use partlink)\b/.test(text)) {
     return { label: "Using PartLink", summary: "Browse published supplier offers, identify a device or component, check reviewed compatibility evidence, and prepare a repair estimate. Signed-in users can also manage private catalogue records and use the quotation and order views available to their account.",
       actions: [link("Browse marketplace", "/supplier-offers"), link("Open repair workspace", signedIn ? "/account/workspace" : "/guest")] };
   }

@@ -362,3 +362,14 @@ test("fit evidence follow-ups recheck the reviewed release and never reuse a sta
   assert.equal(isFitEvidenceFollowUp({ ...wide, message: "Show evidence of the lowest supplier price" }), false);
   assert.equal(isFitEvidenceFollowUp({ ...wide, task: "estimate", message: "Show evidence" }), false);
 });
+
+test("greetings and application help bypass device identification without losing repair context", async () => {
+  const assistant = createAssistantEngine();
+  const result = await assistant.guide({ message: "hey!", conversation: { topic: "keyboard-fault" } });
+  assert.equal(result.label, "Welcome to PartLink AI");
+  assert.match(result.summary, /Hi!/);
+  assert.equal(result.identification, undefined);
+  const help = await assistant.guide({ message: "What can you do?" });
+  assert.equal(help.label, "Using PartLink");
+  assert.ok(help.actions.some(action => action.href === "/supplier-offers"));
+});

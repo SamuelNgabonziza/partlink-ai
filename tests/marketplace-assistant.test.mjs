@@ -144,3 +144,30 @@ test("local guidance retains the product from an explicit marketplace search", a
   assert.equal(result.marketplace.filters.q, "digital multimeter");
   assert.equal(result.marketplace.filters.currency, "UGX");
 });
+
+test("public conversation reuses the shared Gemini budget and rejects outside links", async () => {
+  let reservations = 0;
+  let attempts = 0;
+  const model = configuredMarketplaceModel({ PARTLINK_MARKETPLACE_GEMINI: "free-approved", GEMINI_API_KEY: "test-only" },
+    async (_url, init) => {
+      const body = JSON.parse(init.body);
+      assert.deepEqual(Object.keys(JSON.parse(body.contents[0].parts[0].text)).sort(), ["guidance", "question"]);
+      assert.equal(body.tools, undefined);
+      return modelEnvelope([{ text: ++attempts === 1 ? "Hello! How can I help?" : "Visit https://example.org" }]);
+    }, "controlled", undefined, async () => { reservations++; return true; });
+  const signal = AbortSignal.timeout(1000);
+  assert.deepEqual(await model.converse("hey", "Say hello.", signal),
+    { text: "Hello! How can I help?", modelId: "gemini-3.5-flash-lite" });
+  assert.equal(await model.converse("hi", "Say hello.", signal), null);
+  assert.equal(reservations, 2);
+});
+
+test("equipment specification follow-ups keep the existing search and label general advice", async () => {
+  const prior = { q: "digital multimeter", currency: "UGX", max: "105000" };
+  assert.equal(isMarketplaceQuestion("What specifications should I look for?", prior), true);
+  assert.equal(isMarketplaceQuestion("I need a resistor."), true);
+  const answer = await guideMarketplace({ message: "What specifications should I look for?", marketplaceContext: prior },
+    async query => { assert.equal(query.q, "digital multimeter"); return []; }, AbortSignal.timeout(1000));
+  assert.deepEqual(answer.marketplace.filters.q, "digital multimeter");
+  assert.match(answer.summary, /For general electronics work/);
+});

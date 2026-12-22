@@ -93,6 +93,7 @@
 .chat-history-actions > div { position: absolute; z-index: 1; inset-inline-end: 0; padding: 4px; border: 1px solid var(--chat-border); border-radius: 8px; background: var(--surface); }
 .chat-history-actions button { display: block; width: 100%; min-height: 40px; background: transparent; border: 0; color: inherit; }
 .chat-history-actions button:hover { background: var(--chat-bubble); }
+.chat-history .chat-local-note { display: block; font-size: .9rem; margin: 14px 9px; }
 .chat-history > p, .chat-history > div > p { font-size: .9rem; margin: 14px 9px; }
 .chat-local-note { color: var(--muted); }
 .chat-new-collapsed { grid-area: 2 / 2 / 3 / 3; justify-self: start; margin: 8px clamp(12px,1.5vw,25px) 0; font-size: .92rem; min-height: 44px; }

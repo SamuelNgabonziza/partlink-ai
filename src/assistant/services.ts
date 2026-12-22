@@ -15,6 +15,7 @@ import type { AssistantAction } from "./contracts.ts";
 
 type Reviewed = { catalogue: Catalogue; date: string };
 export type AccountReads = {
+  canManageInventory?: boolean;
   canCreateRequest: boolean;
   search(query: string, signal: AbortSignal): Promise<PrivatePartSummary[]>;
   part(id: string, signal: AbortSignal): Promise<PrivatePartSummary | null>;

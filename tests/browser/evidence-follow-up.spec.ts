@@ -26,3 +26,18 @@ test("technical evidence opens inline when a user asks about their selected part
   expect(newChat!.y + newChat!.height).toBeLessThanOrEqual(timeline!.y);
   await page.screenshot({ path: info.outputPath("evidence-follow-up-mobile.png") });
 });
+
+test("a greeting stays conversational, and a failed request preserves the draft for retry", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/assistant");
+  const composer = page.getByRole("textbox", { name: "Message PartLink AI" });
+  const send = page.getByRole("button", { name: "Send message" });
+  await page.route("**/api/assistant", route => route.abort("failed"), { times: 1 });
+  await composer.fill("hey");
+  await send.click();
+  await expect(page.getByText(/Could not reach PartLink AI/)).toBeVisible();
+  await expect(composer).toHaveValue("hey");
+  await send.click();
+  await expect(page.getByRole("article", { name: "PartLink AI response" }).getByText(/Hi! I can help you/)).toBeVisible();
+  await expect(composer).toHaveValue("");
+});

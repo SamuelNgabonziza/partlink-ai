@@ -22,7 +22,7 @@ export default async function AssistantPage() {
     (process.env.PARTLINK_LOCAL_MARKETPLACE_MODEL === "1" && Boolean(assistantLoopbackFixtureOrigin()));
   const actions = <><AppearanceToggle />{identity ? <ProfileMenu identity={identity} avatar /> :
     <Link href="/auth/sign-in?next=%2Fassistant" prefetch={false}>Sign in</Link>}</>;
-  const assistant = <RepairAssistant headerActions={actions} owner={owner} training={assistantTrainingFixturesEnabled()} modelConsentAvailable={modelConsentAvailable} profileName={identity?.name} />;
+  const assistant = <RepairAssistant key={owner ?? "guest"} headerActions={actions} owner={owner} training={assistantTrainingFixturesEnabled()} modelConsentAvailable={modelConsentAvailable} profileName={identity?.name} />;
   return <ApplicationFrame chat>
     {!owner && <a className="skip-link" href="#assistant-main">Skip to content</a>}
     <main className="content catalogue-content chat-main" id="assistant-main" tabIndex={-1}>

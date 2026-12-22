@@ -23,6 +23,7 @@ export async function verifyAssistantAccount(expected: string, signal: AbortSign
   const readApproved = (deadline: AbortSignal) => reviewed ??= readReviewedContext(auth.supabaseOrigin, { training: false }, deadline);
   return {
     canCreateRequest: technician,
+    canManageInventory: supplier,
     async search(query, deadline) {
       const first = await listPrivateParts(auth.client, user.id, null, deadline);
       const second = first.next ? (await listPrivateParts(auth.client, user.id, first.next, deadline)).items : [];

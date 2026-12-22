@@ -1,5 +1,6 @@
 import "server-only";
 
+import { guideConversation } from "../../../assistant/conversation";
 import { assistantInput, assistantOutput } from "../../../assistant/contracts";
 import { clientKey, containsSensitiveText, EndpointError, expectedOrigin, makeAssistantLimiter, readAssistantBody, within } from "../../../assistant/endpoint";
 import { isFitEvidenceFollowUp } from "../../../assistant/evidence-follow-up";
@@ -7,7 +8,7 @@ import { createAssistantEngine } from "../../../assistant/engine";
 import { configuredGuidanceAdapter } from "../../../assistant/gemini";
 import { configuredMarketplaceModel } from "../../../assistant/gemini-marketplace";
 import { hostedMarketplaceQuota } from "../../../assistant/preview-quota";
-import { guideMarketplace } from "../../../assistant/marketplace-guide";
+import { guideMarketplace, publicSearchText } from "../../../assistant/marketplace-guide";
 import { isMarketplaceQuestion } from "../../../assistant/marketplace-service";
 import { findMarketplaceOffers } from "../../../database/marketplace";
 import { verifyAssistantAccount } from "../../../assistant/server-access";
@@ -67,13 +68,23 @@ export async function POST(request: Request) {
     const training = assistantTrainingFixturesEnabled();
     let reviewed: ReturnType<typeof readReviewedContext> | undefined;
     const marketplace = !data.task && !data.estimate && !data.requestId && !data.privatePartId && !isFitEvidenceFollowUp(data) && isMarketplaceQuestion(data.message, data.marketplaceContext);
-    const external = marketplace && data.sharePublicMarketplaceQuestion && !externalLimit(accountId ?? clientKey(request), 6) ? marketplaceModel : undefined;
+    const guidance = !marketplace && !data.privatePartId && !data.requestId && !data.modelId && !data.partId &&
+      !isFitEvidenceFollowUp(data) ? guideConversation(data, Boolean(account)) : undefined;
+    const publicGuidance = guidance && !guidance.conversation && publicSearchText(data.message) &&
+      !/\b(?:my|our|current|this)\s+(?:order|quotation|quote|listing|profile|invoice|delivery|request)\b/i.test(data.message)
+      ? guidance : undefined;
+    const external = (marketplace || publicGuidance) && data.sharePublicMarketplaceQuestion && !externalLimit(accountId ?? clientKey(request), 6) ? marketplaceModel : undefined;
     const marketplaceDeadline = external ? AbortSignal.any([request.signal, AbortSignal.timeout(16_000)]) : deadline;
     const result = await within(marketplace ? guideMarketplace(data, findMarketplaceOffers, marketplaceDeadline, external)
       : engine.guide(data, { signal: deadline, ...(account ? { account } : {}), reviewedOnly: !training,
       ...(config && !training ? { reviewed: (signal: AbortSignal) => reviewed ??= readReviewedContext(config.url, { training: false }, signal) } : {}),
     }), marketplace ? marketplaceDeadline : deadline);
-    const validated = assistantOutput.safeParse(result);
+    const rewritten = publicGuidance && external?.kind === "live" && external.converse
+      ? await within(external.converse(data.message, publicGuidance.summary, deadline), deadline).catch(() => null)
+      : null;
+    const validated = assistantOutput.safeParse(rewritten
+      ? { ...result, summary: rewritten.text, mode: "model-guidance", conversationModelId: rewritten.modelId }
+      : result);
     if (!validated.success) return reply({ error: "The assistant could not verify its response. Use the repair workspace." }, 502);
     return reply({ result: validated.data });
   } catch (error) {

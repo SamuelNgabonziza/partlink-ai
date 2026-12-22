@@ -7,12 +7,12 @@ import { marketplacePath } from "../supplier/marketplace";
 import { availabilityLabels, conditions } from "../supplier/inventory";
 import { formatMoney, isCurrency } from "../workflow/quotation";
 
-export function MarketplaceCard({ offer, photo, recent }: { offer: MarketplaceResult; photo: boolean; recent?: boolean }) {
+export function MarketplaceCard({ offer, photo, recent, hidePhotos }: { offer: MarketplaceResult; photo: boolean; recent?: boolean; hidePhotos?: boolean }) {
   const href = marketplacePath + "/" + offer.listing_id;
   const Heading = recent ? "h3" : "h2";
   const availability = availabilityLabels[offer.availability as keyof typeof availabilityLabels] ?? "Availability unconfirmed";
   return <li className="marketplace-card">
-    {photo ? <Link href={href} className="market-card-media" aria-label={"View " + offer.component_name} prefetch={false}>
+    {hidePhotos ? null : photo ? <Link href={href} className="market-card-media" aria-label={"View " + offer.component_name} prefetch={false}>
       <Image src={marketplacePhotoUrl(offer.listing_id)} alt={offer.component_name} width={420} height={260} unoptimized className="market-product-photo" />
     </Link> : <div className="market-card-media market-no-photo"><Package size={26} aria-hidden /> No supplier photo</div>}
     <div className="market-card-body">

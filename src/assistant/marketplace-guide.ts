@@ -5,7 +5,7 @@ import { marketplaceContext, type MarketplaceContext } from "./marketplace-contr
 import { marketplacePath, marketplaceSearch } from "../supplier/marketplace.ts";
 import { missingDirectory, marketplaceSummary, queryMarketplace, resolveMarketplaceFilters, validHighlights, type ReadMarketplace } from "./marketplace-service.ts";
 
-function publicSearchText(value: string) {
+export function publicSearchText(value: string) {
   return value.length <= 320 && !containsSensitiveText(value) &&
     !/(?:https?:\/\/|\b(?:private|confidential|invoice|client name|full name|my address|phone|whatsapp|customer name|account number|serial|password|token|secret|order id)\b|\+\d[\d -]{7,}|\b0\d{8,}\b|\b[0-9a-f]{8}-[0-9a-f]{4}-)/i.test(value);
 }
@@ -49,7 +49,13 @@ export async function guideMarketplace(input: AssistantInput, read: ReadMarketpl
   const explanationVerified = result && (search.offers.length === 0 || highlights.length > 0);
   const comparison = /\b(?:compare|comparison|cheaper|cheapest|by price|prices|recommend|which one)\b/i.test(input.message);
   const contact = /\b(?:supplies it|contact (?:them|the supplier))\b/i.test(input.message);
-  const summary = marketplaceSummary(search.offers, filters) + (contact && search.offers.length
+  const specifications = /\bspecifications?\b/i.test(input.message) || !search.offers.length;
+  const requirements = specifications && /^resistors?$/i.test(filters.q ?? "")
+    ? "For a replacement resistor, check the resistance, power rating, tolerance and package before choosing a listing."
+    : specifications && /^(?:(?:digital|analog) )?multimeters?$/i.test(filters.q ?? "")
+      ? "For general electronics work, check the meter's voltage and resistance ranges, continuity mode and the safety rating needed for the circuit."
+      : "";
+  const summary = [marketplaceSummary(search.offers, filters), requirements].filter(Boolean).join(" ") + (contact && search.offers.length
     ? " Open the supplier profile from the offer. If the listing accepts quotation requests, open the listing to contact the supplier through PartLink." : "");
   const followUp = explanationVerified && result.next === "ask-budget" && !filters.max
     ? "What currency and maximum budget should I use?"

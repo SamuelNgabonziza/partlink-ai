@@ -66,6 +66,7 @@ export const assistantOutput = z.object({
   mode: z.enum(["local", "model-guidance"]), task: taskSchema, usedTools: z.array(taskSchema).max(4), label: z.string(), summary: z.string(),
   guidance: z.string().optional(), conversation: conversation.optional(), followUp: z.string().max(240).optional(),
   marketplace: marketplaceAnswer.optional(), marketplaceMode: z.enum(["local", "controlled", "gemini"]).optional(),
+  conversationModelId: z.enum(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]).optional(),
   marketplaceModelId: z.enum(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]).optional(),
   intent: intentOutput.optional(), identification: identificationOutput.optional(), discovery: discoveryOutput.optional(),
   compatibility: compatibilityOutput.optional(), clarification: clarificationOutput.optional(), alternatives: alternativesOutput.optional(),

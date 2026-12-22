@@ -3,9 +3,25 @@ import type { AssistantAction, AssistantInput, AssistantResult } from "./contrac
 type Answer = Pick<AssistantResult, "label" | "summary" | "actions" | "conversation" | "followUp">;
 const link = (label: string, href: string): AssistantAction => ({ kind: "repair-workspace", label, href, confirmation: false });
 
-export function guideConversation(input: AssistantInput, signedIn: boolean): Answer | undefined {
+export function guideConversation(input: AssistantInput, signedIn: boolean, role?: "supplier" | "technician"): Answer | undefined {
   if (input.task || input.estimate || input.requestId) return;
   const text = input.message.toLowerCase();
+
+  if (/^(?:hey|hi|hello|hiya|good (?:morning|afternoon|evening))[!.?]*$/.test(text.trim())) {
+    return { label: "Welcome to PartLink AI",
+      summary: "Hi! I can help you find parts and equipment, understand compatibility evidence, or find your way around PartLink.",
+      followUp: "What would you like help with?", actions: role === "supplier"
+        ? [link("Manage inventory", "/account/supplier/inventory"), link("Import a catalogue", "/account/catalogue")]
+        : role === "technician" ? [link("Identify a component", "/account/workspace#repair/identify")]
+          : [link("Browse marketplace", "/supplier-offers")] };
+  }
+  if (/^(?:thanks|thank you|cheers)[!.?]*$/.test(text.trim())) {
+    return { label: "You're welcome", summary: "You're welcome. Ask if you'd like help with the next step.", actions: [] };
+  }
+  if (/\b(?:what can you (?:do|help with)|what is partlink(?: ai)?|how (?:does|do i use) partlink|help me use partlink)\b/.test(text)) {
+    return { label: "Using PartLink", summary: "Browse published supplier offers, identify a device or component, check reviewed compatibility evidence, and prepare a repair estimate. Signed-in users can also manage private catalogue records and use the quotation and order views available to their account.",
+      actions: [link("Browse marketplace", "/supplier-offers"), link("Open repair workspace", signedIn ? "/account/workspace" : "/guest")] };
+  }
   const accountLink = (label: string, href: string) => signedIn ? link(label, href) : link("Sign in to continue", "/auth/sign-in");
 
   if (/\b(?:upload|import|paste|csv|map columns|rejected)\b/.test(text) && /\b(?:catalog(?:ue)?|csv|component list|parts list)\b/.test(text)) {

@@ -78,7 +78,11 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
   const [scanning, setScanning] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const storageKey = "partlink.chat.tab.v1." + (owner ?? "guest");
+  const scope = owner ?? "guest";
+  const storageKey = "partlink.chat.tab.v1." + scope;
+  const deviceHistoryKey = "partlink.chat.device.v1." + scope;
+  const consentKey = "partlink.chat.public-ai.v2." + scope;
+  const [deviceHistory, setDeviceHistory] = useState(false);
   const attachmentRequest = useRef<AbortController | null>(null);
   const conversation = useRef<AssistantInput["conversation"]>(undefined);
   const marketplaceContext = useRef<AssistantInput["marketplaceContext"]>(undefined);
@@ -93,7 +97,11 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       try {
-        const raw = sessionStorage.getItem(storageKey);
+        const preferences = owner ? localStorage : sessionStorage;
+        setPublicConsent(preferences.getItem(consentKey) === "yes");
+        const device = owner ? localStorage.getItem(deviceHistoryKey) : null;
+        setDeviceHistory(device !== null);
+        const raw = device ?? sessionStorage.getItem(storageKey);
         if (raw && raw.length < 120_000) {
           const saved: SavedChat[] = JSON.parse(raw);
           if (Array.isArray(saved)) setHistory(saved.slice(0, 12));
@@ -101,7 +109,7 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
       } catch { /* History remains available for this page. */ }
     });
     return () => cancelAnimationFrame(frame);
-  }, [storageKey]);
+  }, [consentKey, deviceHistoryKey, owner, storageKey]);
   useEffect(() => {
     if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
   }, [turns, result, pending]);
@@ -115,7 +123,31 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
   function saveHistory(next: SavedChat[]) {
     const bounded = next.slice(0, 12);
     setHistory(bounded);
-    try { sessionStorage.setItem(storageKey, JSON.stringify(bounded)); } catch { /* Keep this page usable. */ }
+    try {
+      const saved = JSON.stringify(bounded);
+      sessionStorage.setItem(storageKey, saved);
+      if (deviceHistory) localStorage.setItem(deviceHistoryKey, saved);
+    } catch {
+      setDeviceHistory(false);
+      setError("Browser storage is unavailable. Keep this tab open to continue the conversation.");
+    }
+  }
+
+  function changeHistoryPreference(enabled: boolean) {
+    try {
+      if (enabled) localStorage.setItem(deviceHistoryKey, JSON.stringify(history));
+      else localStorage.removeItem(deviceHistoryKey);
+      setDeviceHistory(enabled);
+    } catch { setError("The browser could not update your history preference."); }
+  }
+
+  function changeConsent(enabled: boolean) {
+    setPublicConsent(enabled);
+    try {
+      const preferences = owner ? localStorage : sessionStorage;
+      if (enabled) preferences.setItem(consentKey, "yes");
+      else preferences.removeItem(consentKey);
+    } catch { /* The choice still applies for this page. */ }
   }
 
   function selectChat(chat: SavedChat) {
@@ -153,7 +185,7 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
   async function ask(task?: Task, next: Selection = selection, estimate?: AssistantInput["estimate"], override?: string) {
     if (active.current) return;
     const text = (override ?? (message.trim() || (task ? turns.at(-1)?.question : "")) ?? "").trim();
-    if (!text) { setError("Enter a repair problem or choose an example to begin."); return; }
+    if (!text) { setError("Enter a message to begin."); return; }
     const id = chatId || crypto.randomUUID();
     setChatId(id);
     const controller = new AbortController();
@@ -164,21 +196,25 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
     try {
       const preferences = owner ? readBrowserRanking(owner) : undefined;
       const ranking = preferences?.enabled ? { ...preferences, enabled: true as const } : undefined;
-      const response = await fetch("/api/assistant", { method: "POST", signal: controller.signal,
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(22_000)]);
+      const response = await fetch("/api/assistant", { method: "POST", signal,
         headers: { "Content-Type": "application/json", ...(owner ? { "X-PartLink-Account": owner } : {}) },
         body: JSON.stringify({ ...next, message: text, task, estimate, ranking, conversation: conversation.current,
           marketplaceContext: task ? undefined : marketplaceContext.current, sharePublicMarketplaceQuestion: publicConsent || undefined,
-        } satisfies AssistantInput) });
-      const body = await response.json() as { result?: AssistantResult; error?: string };
+        } satisfies AssistantInput) }).catch(() => {
+        throw new Error("Could not reach PartLink AI. Your message is still here. Try sending it again.");
+      });
+      const body = await response.json().catch(() => null) as { result?: AssistantResult; error?: string } | null;
       if (controller.signal.aborted) return;
-      if (!response.ok || !body.result) throw new Error(body.error || "The assistant could not complete this step.");
+      if (!response.ok || !body?.result) throw new Error(body?.error ||
+        "PartLink AI could not respond. Your message is still here. Try sending it again.");
       setResult(body.result);
       setSelection(next);
       const reply = body.result;
       conversation.current = reply.conversation ?? conversation.current;
       if (!task) marketplaceContext.current = reply.marketplace?.filters;
-      const attribution = reply.marketplaceMode === "gemini" ? "Gemini" : reply.marketplaceMode === "controlled" ? "Controlled model test" : reply.mode === "local" ? "Local guidance" : "Model-assisted guidance";
-      const keepPublicSummary = !next.privatePartId && !next.requestId && !estimate && Boolean(reply.marketplace || reply.conversation);
+      const attribution = reply.marketplaceMode === "gemini" || reply.conversationModelId ? "Gemini" : reply.marketplaceMode === "controlled" ? "Controlled model test" : reply.mode === "local" ? "Local guidance" : "Model-assisted guidance";
+      const keepPublicSummary = !next.privatePartId && !next.requestId && !estimate && Boolean(reply.marketplace || reply.conversation || reply.usedTools.length === 1 && reply.usedTools[0] === "understand");
       const marketplaceAction = reply.marketplace ? publicMarketplaceAction(reply.actions.find(action => action.kind === "sourcing" && !action.confirmation)) : undefined;
       const entry = { question: text, summary: reply.summary + (reply.followUp ? " " + reply.followUp : ""), attribution, keepPublicSummary, marketplaceAction };
       const nextTurns = task && turns.length ? [...turns.slice(0, -1), entry] : [...turns, entry].slice(-20);
@@ -260,7 +296,7 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
           }}>Rename</button>
           <button type="button" aria-label={"Delete " + chat.title} onClick={event => {
             const menu = event.currentTarget.closest("details");
-            if (window.confirm("Delete this conversation from this tab?")) {
+            if (window.confirm("Delete this saved conversation?")) {
               if (chat.id === chatId) clear();
               saveHistory(history.filter(item => item.id !== chat.id));
               document.querySelector<HTMLButtonElement>(".chat-new")?.focus();
@@ -269,8 +305,10 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
         </div>
       </details>
     </li>)}</ul>
-    {!history.length && <p>No conversations in this tab yet.</p>}
-    <p className="chat-local-note">History stays in this browser tab for this account.</p>
+    {!history.length && <p>No conversations yet.</p>}
+    {owner && <label className="chat-local-note"><input type="checkbox" checked={deviceHistory}
+      onChange={event => changeHistoryPreference(event.currentTarget.checked)} /> Save chats on this device</label>}
+    <p className="chat-local-note">{deviceHistory ? "Saved in this browser for this account. Chats do not sync." : "History stays in this browser tab."}</p>
   </>;
   return <div className="chat-workspace" data-history-open={desktop && drawer}>
     <header className="chat-header">
@@ -398,13 +436,13 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
         <button type="submit" className="button primary" aria-label="Send message" disabled={pending || !message.trim()}><Send size={27} aria-hidden /></button>
       </div>
       <div className="chat-privacy"><Shield size={22} aria-hidden /><span>Share public information only.</span>
-      {modelConsentAvailable && <details className="chat-consent"><summary>{publicConsent ? "Gemini on" : "Gemini off"}</summary>
+      {modelConsentAvailable && <details className="chat-consent"><summary>AI preferences</summary>
         <label className="check"><input type="checkbox" checked={publicConsent} onChange={event => {
-          setPublicConsent(event.currentTarget.checked);
+          changeConsent(event.currentTarget.checked);
           const menu = event.currentTarget.closest("details");
           if (menu) { menu.open = false; menu.querySelector("summary")?.focus(); }
         }} />
-          Use Gemini for public marketplace searches. Google may review and use free-tier prompts to improve its services. Share public search details only.</label>
+          Use Gemini for eligible public questions. Google may review free-tier prompts and use them to improve its services. Share public information only.</label>
       </details>}
       </div>
       {training && <button type="button" className="button quiet" disabled={pending} onClick={() => void ask(undefined, {}, undefined, example)}>Try a synthetic example</button>}

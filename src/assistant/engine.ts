@@ -66,7 +66,8 @@ export function createAssistantEngine({ adapter }: { adapter?: GuidanceAdapter }
   async function guide(request: z.input<typeof assistantInput>, scope: AssistantSession = { signal: AbortSignal.timeout(6500) }) {
     const input = assistantInput.parse(request);
     const evidenceFollowUp = isFitEvidenceFollowUp(input);
-    const conversation = evidenceFollowUp ? undefined : guideConversation(input, Boolean(scope.account));
+    const conversation = evidenceFollowUp ? undefined : guideConversation(input, Boolean(scope.account),
+      scope.account?.canManageInventory ? "supplier" : scope.account?.canCreateRequest ? "technician" : undefined);
     if (conversation) return assistantOutput.parse({ mode: "local", task: "understand", usedTools: ["understand"], ...conversation });
     const scopeInput = { ...input, privatePartId: scope.account ? input.privatePartId : undefined, requestId: scope.account ? input.requestId : undefined };
     const { message, modelId, ranking, partId, privatePartId, requestId, estimate } = scopeInput;

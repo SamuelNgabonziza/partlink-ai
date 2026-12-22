@@ -69,6 +69,21 @@ test("a verified supplier publishes a reviewed offer, a technician can draft a r
     await expect(market.getByRole("heading", { name: "Synthetic Marketplace Business" })).toBeVisible();
     await market.screenshot({ path: test.info().outputPath("supplier-detail-android.png"), fullPage: true });
 
+    const home = await buyer.newPage();
+    await home.setViewportSize({ width: 1440, height: 960 });
+    await signIn(home, "technician");
+    const catalogue = home.getByRole("region", { name: "Recent marketplace listings" });
+    await expect(catalogue.getByRole("link", { name: "Synthetic market keyboard" })).toHaveAttribute("href", offerPath);
+    await home.screenshot({ path: test.info().outputPath("catalogue-desktop-isolated.png"), fullPage: true });
+    await home.setViewportSize({ width: 390, height: 844 });
+    await home.getByRole("link", { name: "List", exact: true }).click();
+    await expect(catalogue.locator("ul")).toHaveAttribute("data-view", "list");
+    await home.getByRole("link", { name: "Hide photos", exact: true }).click();
+    await expect(catalogue.getByText("No supplier photo")).toHaveCount(0);
+    expect(await home.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await home.screenshot({ path: test.info().outputPath("catalogue-android-isolated.png"), fullPage: true });
+    await home.close();
+
     const marketAssistantEnabled = process.env.PARTLINK_BROWSER_MARKETPLACE_MODEL === "1";
     const assistant = marketAssistantEnabled ? await guest.newPage() : null;
     async function browse(message: string) {
@@ -80,8 +95,8 @@ test("a verified supplier publishes a reviewed offer, a technician can draft a r
     }
     if (assistant) {
       await assistant.goto("/assistant");
-      await assistant.getByText("Gemini off", { exact: true }).click();
-      await assistant.getByRole("checkbox", { name: /Use Gemini for public marketplace searches/ }).check();
+      await assistant.getByText("AI preferences", { exact: true }).click();
+      await assistant.getByRole("checkbox", { name: /Use Gemini for eligible public questions/ }).check();
       await expect(assistant.locator(".chat-consent")).toHaveJSProperty("open", false);
       await browse("Find me LOCAL-MKT-12C on the marketplace.");
       await expect(assistant.getByText("Controlled model test", { exact: true })).toBeVisible();
@@ -100,7 +115,6 @@ test("a verified supplier publishes a reviewed offer, a technician can draft a r
     }
 
     const technician = await buyer.newPage();
-    await signIn(technician, "technician");
     await technician.goto(offerPath);
     await technician.getByRole("link", { name: "Draft a sourcing request" }).click();
     await expect(technician.getByRole("heading", { name: "Create a private request" })).toBeVisible();
@@ -117,6 +131,8 @@ test("a verified supplier publishes a reviewed offer, a technician can draft a r
     await page.getByRole("checkbox", { name: "I reviewed the part identity and specifications." }).check();
     await page.getByRole("button", { name: "Save inventory", exact: true }).click();
     await expect(page.getByText("Inventory saved.", { exact: true })).toBeVisible();
+    await technician.goto("/home");
+    await expect(technician.getByRole("link", { name: "Synthetic market keyboard" })).toHaveCount(0);
     for (const path of [offerPath, supplierPath!]) {
       expect((await market.goto(path))?.status()).toBe(404);
       await expect(market.getByRole("heading", { name: "Marketplace page unavailable" })).toBeVisible();

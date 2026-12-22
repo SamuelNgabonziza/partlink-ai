@@ -77,12 +77,15 @@ for (const accountType of ["technician", "supplier"] as const) {
     }
     await page.getByRole("button", { name: "Save profile" }).click();
     await expect(page.getByRole("status")).toContainText("Profile saved");
-    await page.reload();
+    await expect(page).toHaveURL(/\/home(?:\?|$)/);
+    await expect(page.getByRole("heading", { name: new RegExp("Synthetic " + accountType) })).toBeVisible();
+    if (accountType === "supplier") await expect(page.getByRole("link", { name: "Manage inventory" })).toHaveCount(0);
+    await page.goto("/account");
     await expect(page.getByLabel("Account type")).toHaveValue(accountType);
     await expect(page.getByLabel(/^Business name$/)).toHaveCount(0);
     if (accountType === "supplier") {
       await expect(page.getByLabel("Supplier component interest (optional)")).toHaveValue("touchpad");
-      await expect(page.getByText("Supplier sourcing access has not been provisioned for this account.")).toBeVisible();
+      await expect(page.getByRole("link", { name: "Supplier business profile and verification" })).toBeVisible();
     }
   });
 }
@@ -100,16 +103,18 @@ test("verified consumer onboarding, profile persistence and logout", async ({ pa
   const securePolicy = headers.some(({ name, value }) => name.toLowerCase() === "set-cookie" &&
     /^partlink-auth(?:\.\d+)?=/.test(value) && /;\s*HttpOnly/i.test(value) && /;\s*SameSite=Lax/i.test(value));
   expect(securePolicy).toBe(true);
-  await page.reload();
+  await expect(page).toHaveURL(/\/home(?:\?|$)/);
+  await expect(page.getByRole("heading", { name: /Synthetic Customer/ })).toBeVisible();
+  await page.goto("/account");
   await expect(page.getByLabel("Display name")).toHaveValue("Synthetic Customer");
   await page.getByLabel("Display name").fill("Updated Customer");
   await page.getByRole("button", { name: "Save profile" }).click();
   await expect(page.getByRole("status")).toContainText("Profile saved");
-  await page.reload();
+  await page.goto("/account");
   await expect(page.getByLabel("Display name")).toHaveValue("Updated Customer");
   await page.goto("/auth/sign-up");
-  await expect(page).toHaveURL(/\/account\/workspace$/);
-  await expect(page.locator(".breadcrumb")).toContainText("Consumer workspace");
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(page.getByRole("heading", { name: /Updated Customer/ })).toBeVisible();
   await expect(page.getByLabel("Account menu for Updated Customer")).toBeVisible();
   await mkdir(evidence, { recursive: true });
   await page.screenshot({ path: evidence + "/account-" + browserName + ".png", fullPage: true });
@@ -154,7 +159,9 @@ test("request password recovery and reset with a validated recovery session", as
 
 test("supplier access follows database roles, including against crafted profile forms", async ({ page }) => {
   await signIn(page, "technician@example.invalid");
-  await expect(page.getByRole("heading", { name: "Your account" })).toBeVisible();
+  await expect(page).toHaveURL(/\/home$/);
+  await page.goto("/account");
+  await expect(page.getByRole("heading", { name: "Account settings" })).toBeVisible();
   const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Save profile" }) });
   await page.getByLabel("Account type").selectOption("supplier");
   await form.evaluate(element => {
@@ -176,21 +183,25 @@ test("supplier access follows database roles, including against crafted profile 
   await page.getByLabel("Account type").selectOption("supplier");
   await page.getByLabel("Supplier component interest (optional)").selectOption("keyboard");
   await page.getByRole("button", { name: "Save profile" }).click();
-  await expect(page.getByText("Supplier sourcing access has not been provisioned for this account.")).toBeVisible();
+  await expect(page).toHaveURL(/\/home(?:\?|$)/);
+  await expect(page.getByRole("navigation", { name: "Application navigation" }).getByRole("link", { name: /Supplier/ })).toHaveCount(0);
   await expect(page.getByLabel("Business name")).toHaveCount(0);
 
   await page.goto("/account/workspace");
   await expect(page.locator(".breadcrumb")).toContainText("Account workspace");
-  await page.getByLabel("Account menu for Test Technician").click();
-  await expect(page.locator(".profile-popover").getByText("Supplier", { exact: true })).toBeVisible();
+  const header = page.locator(".application-topbar");
+  await header.getByLabel("Account menu for Test Technician").click();
+  await expect(header.locator(".profile-popover").getByText("Supplier", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page).toHaveURL(/state=signed-out$/);
   await signIn(page, "supplier@example.invalid");
+  await expect(page).toHaveURL(/\/home$/);
+  await page.goto("/account");
   await expect(page.getByLabel("Business name")).toHaveValue("Synthetic Supply");
   await page.getByLabel("Business name").fill("Updated Synthetic Supply");
   await page.getByRole("button", { name: "Save profile" }).click();
   await expect(page.getByRole("status")).toContainText("Profile saved");
-  await page.reload();
+  await page.goto("/account");
   await expect(page.getByLabel("Business name")).toHaveValue("Updated Synthetic Supply");
   await page.goto("/account/workspace");
   await expect(page.locator(".breadcrumb")).toContainText("Supplier workspace");
@@ -198,7 +209,8 @@ test("supplier access follows database roles, including against crafted profile 
 
 test("refresh rotates the session and expired sessions return to sign in", async ({ page, context }) => {
   await signIn(page, "renew@example.invalid");
-  await expect(page.getByLabel("Display name")).toHaveValue("Refresh Account");
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(page.getByRole("heading", { name: /Refresh Account/ })).toBeVisible();
   await page.goto("/about");
   await expect(page.getByLabel("Account menu for Refresh Account")).toBeVisible();
   const current = (await context.cookies()).find(cookie => cookie.name.startsWith("partlink-auth"));
@@ -242,4 +254,28 @@ test("guest access, keyboard navigation and light and dark layouts", async ({ pa
   await page.getByRole("link", { name: "Continue to workspace" }).click();
   await expect(page).toHaveURL(/\/guest$/);
   expect(requests.some(url => /\/ocr\/|\/auth\/v1\//.test(url))).toBe(false);
+});
+
+test("opted-in device history reopens for its owner and stays out of the next account", async ({ page }) => {
+  await signIn(page, "technician@example.invalid");
+  await expect(page).toHaveURL(/\/home$/);
+  await page.goto("/assistant");
+  const history = page.getByRole("complementary", { name: "Conversation history" });
+  if (await page.getByRole("button", { name: "Conversation history", exact: true }).getAttribute("aria-expanded") !== "true") {
+    await page.getByRole("button", { name: "Conversation history", exact: true }).click();
+  }
+  await history.getByLabel("Save chats on this device").check();
+  await page.getByRole("textbox", { name: "Message PartLink AI" }).fill("What can you do?");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(history.getByRole("button", { name: "What can you do?", exact: true })).toBeVisible();
+  await page.reload();
+  await history.getByRole("button", { name: "What can you do?", exact: true }).click();
+  await expect(page.getByText(/Browse published supplier offers/)).toBeVisible();
+  await page.getByLabel("Account menu for Test Technician").click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL(/state=signed-out$/);
+  await signIn(page, "outsider@example.invalid");
+  await expect(page).toHaveURL(/\/home$/);
+  await page.goto("/assistant");
+  await expect(history.getByRole("button", { name: "What can you do?", exact: true })).toHaveCount(0);
 });

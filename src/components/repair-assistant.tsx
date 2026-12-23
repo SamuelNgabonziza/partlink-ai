@@ -81,12 +81,10 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
   const scope = owner ?? "guest";
   const storageKey = "partlink.chat.tab.v1." + scope;
   const deviceHistoryKey = "partlink.chat.device.v1." + scope;
-  const consentKey = "partlink.chat.public-ai.v2." + scope;
   const [deviceHistory, setDeviceHistory] = useState(false);
   const attachmentRequest = useRef<AbortController | null>(null);
   const conversation = useRef<AssistantInput["conversation"]>(undefined);
   const marketplaceContext = useRef<AssistantInput["marketplaceContext"]>(undefined);
-  const [publicConsent, setPublicConsent] = useState(false);
   const [result, setResult] = useState<AssistantResult>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -97,8 +95,6 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       try {
-        const preferences = owner ? localStorage : sessionStorage;
-        setPublicConsent(preferences.getItem(consentKey) === "yes");
         const device = owner ? localStorage.getItem(deviceHistoryKey) : null;
         setDeviceHistory(device !== null);
         const raw = device ?? sessionStorage.getItem(storageKey);
@@ -109,7 +105,7 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
       } catch { /* History remains available for this page. */ }
     });
     return () => cancelAnimationFrame(frame);
-  }, [consentKey, deviceHistoryKey, owner, storageKey]);
+  }, [deviceHistoryKey, owner, storageKey]);
   useEffect(() => {
     if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
   }, [turns, result, pending]);
@@ -139,15 +135,6 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
       else localStorage.removeItem(deviceHistoryKey);
       setDeviceHistory(enabled);
     } catch { setError("The browser could not update your history preference."); }
-  }
-
-  function changeConsent(enabled: boolean) {
-    setPublicConsent(enabled);
-    try {
-      const preferences = owner ? localStorage : sessionStorage;
-      if (enabled) preferences.setItem(consentKey, "yes");
-      else preferences.removeItem(consentKey);
-    } catch { /* The choice still applies for this page. */ }
   }
 
   function selectChat(chat: SavedChat) {
@@ -197,10 +184,14 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
       const preferences = owner ? readBrowserRanking(owner) : undefined;
       const ranking = preferences?.enabled ? { ...preferences, enabled: true as const } : undefined;
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(22_000)]);
+      const recentHistory = turns.slice(-6)
+        .filter((item): item is ChatTurn & { summary: string } => Boolean(item.summary?.trim()))
+        .map(item => ({ question: item.question.slice(0, 640), summary: item.summary.slice(0, 1600) }));
       const response = await fetch("/api/assistant", { method: "POST", signal,
         headers: { "Content-Type": "application/json", ...(owner ? { "X-PartLink-Account": owner } : {}) },
         body: JSON.stringify({ ...next, message: text, task, estimate, ranking, conversation: conversation.current,
-          marketplaceContext: task ? undefined : marketplaceContext.current, sharePublicMarketplaceQuestion: publicConsent || undefined,
+          ...(recentHistory.length ? { history: recentHistory } : {}),
+          marketplaceContext: task ? undefined : marketplaceContext.current, sharePublicMarketplaceQuestion: modelConsentAvailable || undefined,
         } satisfies AssistantInput) }).catch(() => {
         throw new Error("Could not reach PartLink AI. Your message is still here. Try sending it again.");
       });
@@ -435,16 +426,7 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
           }} />
         <button type="submit" className="button primary" aria-label="Send message" disabled={pending || !message.trim()}><Send size={27} aria-hidden /></button>
       </div>
-      <div className="chat-privacy"><Shield size={22} aria-hidden /><span>Share public information only.</span>
-      {modelConsentAvailable && <details className="chat-consent"><summary>AI preferences</summary>
-        <label className="check"><input type="checkbox" checked={publicConsent} onChange={event => {
-          changeConsent(event.currentTarget.checked);
-          const menu = event.currentTarget.closest("details");
-          if (menu) { menu.open = false; menu.querySelector("summary")?.focus(); }
-        }} />
-          Use Gemini for eligible public questions. Google may review free-tier prompts and use them to improve its services. Share public information only.</label>
-      </details>}
-      </div>
+      <div className="chat-privacy"><Shield size={22} aria-hidden /><span>Share public information only.</span></div>
       {training && <button type="button" className="button quiet" disabled={pending} onClick={() => void ask(undefined, {}, undefined, example)}>Try a synthetic example</button>}
     </form>
   </div>;

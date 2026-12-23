@@ -71,7 +71,7 @@ test("consent, private context and invalid provider operations cannot trigger a 
     requests++;
     return modelEnvelope([{ functionCall: { name: "accept_offer", args: {} } }]);
   }, "controlled");
-  for (const extras of [{}, { sharePublicMarketplaceQuestion: true, requestId: fixtures[0].listing_id },
+  for (const extras of [{ privatePartId: fixtures[0].listing_id }, { sharePublicMarketplaceQuestion: true, requestId: fixtures[0].listing_id },
     { sharePublicMarketplaceQuestion: true, marketplaceContext: { q: "customer name Alex" } },
     { sharePublicMarketplaceQuestion: true }]) {
     const result = await guideMarketplace({ message: "Find me a digital multimeter", ...extras }, async () => fixtures,
@@ -151,7 +151,11 @@ test("public conversation reuses the shared Gemini budget and rejects outside li
   const model = configuredMarketplaceModel({ PARTLINK_MARKETPLACE_GEMINI: "free-approved", GEMINI_API_KEY: "test-only" },
     async (_url, init) => {
       const body = JSON.parse(init.body);
-      assert.deepEqual(Object.keys(JSON.parse(body.contents[0].parts[0].text)).sort(), ["guidance", "question", "role"]);
+      const parsed = JSON.parse(body.contents[0].parts[0].text);
+      assert.equal(parsed.question, "hey");
+      assert.equal(parsed.guidance, "Say hello.");
+      assert.equal(parsed.role, "guest");
+      assert.ok(Array.isArray(parsed.partLinkPages));
       assert.equal(body.tools, undefined);
       return modelEnvelope([{ text: ++attempts === 1 ? "Hello! How can I help?" : "Visit https://example.org" }]);
     }, "controlled", undefined, async () => { reservations++; return true; });

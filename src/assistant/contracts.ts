@@ -21,8 +21,10 @@ export const estimateInput = z.object({ currency: z.enum(["UGX", "USD", "KES"]),
   labourCost: z.string().max(18).optional(), labourCharge: z.string().max(18).optional(), partsCharge: z.string().max(18).optional() }).strict();
 
 const conversation = z.object({ topic: z.literal("keyboard-fault"), keyboard: z.enum(["external", "built-in"]).optional() }).strict();
+const historyTurn = z.object({ question: z.string().trim().min(1).max(640), summary: z.string().trim().min(1).max(1600) }).strict();
 export const assistantInput = z.object({
   conversation: conversation.optional(), marketplaceContext: marketplaceContext.optional(), sharePublicMarketplaceQuestion: z.boolean().optional(),
+  history: z.array(historyTurn).max(6).optional(),
   message: z.string().trim().min(1).max(640), task: taskSchema.optional(), modelId: id.optional(), partId: id.optional(),
   privatePartId: recordId.optional(), category: categorySchema.optional(), configuration: observation.optional(),
   requestId: recordId.optional(), estimate: estimateInput.optional(), ranking: ranking.optional(),

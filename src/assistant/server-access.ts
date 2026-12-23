@@ -21,7 +21,10 @@ export async function verifyAssistantAccount(expected: string, signal: AbortSign
   const partCache = new Map<string, ReturnType<typeof getPrivatePartSummary>>();
   let reviewed: ReturnType<typeof readReviewedContext> | undefined;
   const readApproved = (deadline: AbortSignal) => reviewed ??= readReviewedContext(auth.supabaseOrigin, { training: false }, deadline);
+  const rawName = profile.profile.display_name?.trim() ?? "";
+  const displayName = rawName && !rawName.includes("@") ? rawName.split(/\s+/)[0] : undefined;
   return {
+    ...(displayName ? { displayName } : {}),
     canCreateRequest: technician,
     canManageInventory: supplier,
     async search(query, deadline) {

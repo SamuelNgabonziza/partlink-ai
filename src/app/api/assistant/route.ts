@@ -71,24 +71,35 @@ export async function POST(request: Request) {
     const marketplace = !data.task && !data.estimate && !data.requestId && !data.privatePartId && !isFitEvidenceFollowUp(data) && isMarketplaceQuestion(data.message, data.marketplaceContext);
     const guidance = !marketplace && !data.privatePartId && !data.requestId && !data.modelId && !data.partId &&
       !isFitEvidenceFollowUp(data) ? guideConversation(data, Boolean(account), role === "supplier" || role === "technician" ? role : undefined) : undefined;
-    const publicGuidance = guidance && !guidance.conversation && publicSearchText(data.message) &&
-      !/\b(?:my|our|current|this)\s+(?:order|quotation|quote|listing|profile|invoice|delivery|request)\b/i.test(data.message)
-      ? guidance : undefined;
-    const eligible = (marketplace || publicGuidance) && data.sharePublicMarketplaceQuestion;
-    const external = eligible && !externalLimit(accountId ?? clientKey(request), 6) ? marketplaceModel : undefined;
+    const canConverseWithGemini = !data.privatePartId && !data.requestId && !data.estimate &&
+      !isFitEvidenceFollowUp(data) && publicSearchText(data.message) &&
+      !/\b(?:my|our|current|this)\s+(?:order|quotation|quote|listing|profile|invoice|delivery|request)\b/i.test(data.message);
+    const eligible = marketplace || canConverseWithGemini;
+    const external = eligible && !externalLimit(accountId ?? clientKey(request), 12) ? marketplaceModel : undefined;
     if (hostedQuota && eligible && !external) {
       console.info("PartLink Gemini routing", JSON.stringify({ outcome: marketplaceModel ? "request-limit" : "configuration" }));
     }
     const marketplaceDeadline = external ? AbortSignal.any([request.signal, AbortSignal.timeout(16_000)]) : deadline;
-    const result = await within(marketplace ? guideMarketplace(data, findMarketplaceOffers, marketplaceDeadline, external)
-      : engine.guide(data, { signal: deadline, ...(account ? { account } : {}), reviewedOnly: !training,
-      ...(config && !training ? { reviewed: (signal: AbortSignal) => reviewed ??= readReviewedContext(config.url, { training: false }, signal) } : {}),
-    }), marketplace ? marketplaceDeadline : deadline);
-    const rewritten = publicGuidance && external?.kind === "live" && external.converse
-      ? await within(external.converse(data.message, publicGuidance.summary, deadline, role), deadline).catch(() => null)
+    const [result, liveOffers] = await Promise.all([
+      within(marketplace ? guideMarketplace(data, findMarketplaceOffers, marketplaceDeadline, external)
+        : engine.guide(data, { signal: deadline, ...(account ? { account } : {}), reviewedOnly: !training,
+        ...(config && !training ? { reviewed: (signal: AbortSignal) => reviewed ??= readReviewedContext(config.url, { training: false }, signal) } : {}),
+      }), marketplace ? marketplaceDeadline : deadline),
+      !marketplace && canConverseWithGemini && external?.kind === "live" && external.converse
+        ? findMarketplaceOffers({ limit: 6 }, deadline).catch(() => [])
+        : Promise.resolve([]),
+    ]);
+    const offersForGemini = marketplace ? result.marketplace?.offers : liveOffers;
+    const rewritten = (canConverseWithGemini || (marketplace && result.marketplace)) && external?.kind === "live" && external.converse
+      ? await within(external.converse(data.message, guidance?.summary ?? result.summary, marketplaceDeadline, role, {
+          ...(account?.displayName ? { name: account.displayName } : {}),
+          ...(data.history?.length ? { history: data.history } : {}),
+          ...(offersForGemini?.length ? { offers: offersForGemini } : {}),
+        }), marketplaceDeadline).catch(() => null)
       : null;
     const validated = assistantOutput.safeParse(rewritten
-      ? { ...result, summary: rewritten.text, mode: "model-guidance", conversationModelId: rewritten.modelId }
+      ? { ...result, summary: rewritten.text, mode: "model-guidance", conversationModelId: rewritten.modelId,
+          ...(marketplace ? { marketplaceMode: "gemini", marketplaceModelId: result.marketplaceModelId ?? rewritten.modelId } : {}) }
       : result);
     if (!validated.success) return reply({ error: "The assistant could not verify its response. Use the repair workspace." }, 502);
     return reply({ result: validated.data });

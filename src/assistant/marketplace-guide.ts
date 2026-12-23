@@ -26,7 +26,7 @@ export async function guideMarketplace(input: AssistantInput, read: ReadMarketpl
     actions: [action(marketplacePath)] };
 
   const prior = input.marketplaceContext;
-  const canUseModel = model && input.sharePublicMarketplaceQuestion && !input.privatePartId && !input.requestId && !input.estimate &&
+  const canUseModel = model && !input.privatePartId && !input.requestId && !input.estimate &&
     publicSearchText(input.message) && Object.values(prior ?? {}).every(value => value === undefined || publicSearchText(value));
   const plan = canUseModel ? await optionalInference(deadline => model.plan({ question: input.message, prior }, deadline), signal, 6500) : null;
   signal.throwIfAborted();

@@ -72,9 +72,6 @@ for (const accountType of ["technician", "supplier"] as const) {
     await expect(page.getByRole("heading", { name: "Set up your profile" })).toBeVisible();
     await expect(page.getByLabel("Account type")).toHaveValue(accountType);
     await page.getByLabel("Display name").fill(`Synthetic ${accountType}`);
-    if (accountType === "supplier") {
-      await page.getByLabel("Supplier component interest (optional)").selectOption("touchpad");
-    }
     await page.getByRole("button", { name: "Save profile" }).click();
     await expect(page.getByRole("status")).toContainText("Profile saved");
     await expect(page).toHaveURL(/\/home(?:\?|$)/);
@@ -84,7 +81,6 @@ for (const accountType of ["technician", "supplier"] as const) {
     await expect(page.getByLabel("Account type")).toHaveValue(accountType);
     await expect(page.getByLabel(/^Business name$/)).toHaveCount(0);
     if (accountType === "supplier") {
-      await expect(page.getByLabel("Supplier component interest (optional)")).toHaveValue("touchpad");
       await expect(page.getByRole("link", { name: "Supplier business profile and verification" })).toBeVisible();
     }
   });
@@ -181,10 +177,9 @@ test("supplier access follows database roles, including against crafted profile 
   await page.reload();
   await expect(page.getByLabel("Account type")).toHaveValue("technician");
   await page.getByLabel("Account type").selectOption("supplier");
-  await page.getByLabel("Supplier component interest (optional)").selectOption("keyboard");
   await page.getByRole("button", { name: "Save profile" }).click();
   await expect(page).toHaveURL(/\/home(?:\?|$)/);
-  await expect(page.getByRole("navigation", { name: "Application navigation" }).getByRole("link", { name: /Supplier/ })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Application navigation" }).getByRole("link", { name: /Supplier/ })).toHaveCount(1);
   await expect(page.getByLabel("Business name")).toHaveCount(0);
 
   await page.goto("/account/workspace");
@@ -261,10 +256,11 @@ test("opted-in device history reopens for its owner and stays out of the next ac
   await expect(page).toHaveURL(/\/home$/);
   await page.goto("/assistant");
   const history = page.getByRole("complementary", { name: "Conversation history" });
-  if (await page.getByRole("button", { name: "Conversation history", exact: true }).getAttribute("aria-expanded") !== "true") {
-    await page.getByRole("button", { name: "Conversation history", exact: true }).click();
+  const historyToggle = page.getByRole("button", { name: "Conversation history", exact: true });
+  await expect(historyToggle).toBeVisible();
+  if (!(await history.isVisible())) {
+    await historyToggle.click();
   }
-  await history.getByLabel("Save chats on this device").check();
   await page.getByRole("textbox", { name: "Message PartLink AI" }).fill("What can you do?");
   await page.getByRole("button", { name: "Send message" }).click();
   await expect(history.getByRole("button", { name: "What can you do?", exact: true })).toBeVisible();

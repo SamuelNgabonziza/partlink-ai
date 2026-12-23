@@ -6,6 +6,7 @@ import { MarketplacePhotoForm } from "../../../../components/marketplace-photo-f
 import { AuthShell } from "../../../../components/auth-shell";
 import { VerifiedSessionNotice } from "../../../../components/auth-form";
 import { Feedback, Panel } from "../../../../components/ui";
+import { QuickPublishProduct } from "../../../../components/quick-publish-product";
 import { InventoryPartForm } from "../../../../components/inventory-part-form";
 import { InventoryEditor } from "../../../../components/inventory-editor";
 import { accountProfile, requireAccount } from "../../../../auth/server";
@@ -17,7 +18,7 @@ import { formatMoney, isCurrency } from "../../../../workflow/quotation";
 import "./inventory.css";
 
 export const metadata = { title: "Supplier inventory | PartLink AI", robots: { index: false, follow: false } };
-type Search = { q?: string; stock?: string; page?: string; edit?: string; saved?: string; photo?: string; add?: string; added?: string };
+type Search = { q?: string; stock?: string; page?: string; edit?: string; saved?: string; photo?: string; add?: string; added?: string; published?: string; quick?: string };
 const when = (value: string) => new Intl.DateTimeFormat("en-UG", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Kampala",
 }).format(new Date(value));
@@ -58,14 +59,20 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
     <div className="stack inventory">
       <div className="actions">
         <Link href="/account/supplier" prefetch={false}>Supplier business profile</Link>
-        {show && <><Link href={base + "?add=1"} prefetch={false}>Add one part</Link>
+        {show && <><Link href={base + "?quick=1"} prefetch={false}>Publish product with photo</Link>
+          <Link href={base + "?add=1"} prefetch={false}>Add one part</Link>
           <Link href="/account/catalogue" prefetch={false}>Import CSV with CatalogAI</Link>
           <Link href="/supplier-offers" prefetch={false}>View marketplace</Link></>}
       </div>
       {business.error || !account ? <Feedback error>Inventory access could not be loaded. Refresh to try again.</Feedback>
         : !show ? <p>Save your <Link href="/account/supplier" prefetch={false}>supplier business profile</Link> to manage stock.</p>
         : !data ? <Feedback error>Inventory records could not be loaded. Refresh to try again.</Feedback> : <>
+          {params.published === "1" && <Feedback>Product published to the marketplace! Consumers can now see it on Home and Marketplace.</Feedback>}
           {params.added === "1" && <Feedback>Reviewed part added. Open it to record stock and a selling price.</Feedback>}
+          {((params.quick === "1" || (!params.add && !record && data.summary.total === 0)) && eligible) && <Panel title="Publish a product to the marketplace" icon={Package}
+            description="Upload a product photo, set your price, discount note, and stock, and publish directly to the consumer catalog.">
+            <QuickPublishProduct owner={user.id} />
+          </Panel>}
           {params.add === "1" && <Panel title="Add a part" icon={Package}
             description="The part will be saved to your private catalogue. You can then enter its stock and selling price.">
             <p><Link href={link(page)} prefetch={false}>Close add part form</Link></p>

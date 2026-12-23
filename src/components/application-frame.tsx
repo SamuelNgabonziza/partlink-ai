@@ -13,7 +13,7 @@ export async function ApplicationFrame({ children, label, chat = false }: { chil
   const identity = workspaceIdentity(session.user, record?.profile?.display_name);
   return <div className="application-frame">
     <a href="#application-content" className="skip-link">Skip to content</a>
-    <ApplicationNavigation supplier={Boolean(record?.roles.includes("supplier"))} />
+    <ApplicationNavigation supplier={Boolean(record?.roles.includes("supplier") || session.user.user_metadata?.account_experience === "supplier")} />
     <div className="application-main">
       {!chat && <header className="application-topbar">
         <ApplicationLocation label={label} />

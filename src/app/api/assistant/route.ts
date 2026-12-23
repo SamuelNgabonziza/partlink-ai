@@ -63,7 +63,11 @@ export async function POST(request: Request) {
     if (accountId && !account) return reply({ error: "Your account session has changed. Reopen the assistant." }, 401);
     const accountWait = accountId && limited("account:" + accountId, 30);
     if (accountWait) return reply({ error: "Too many account requests. Wait a moment before trying again." }, 429, accountWait);
-    const role = account?.canManageInventory ? "supplier" : account?.canCreateRequest ? "technician" : account ? "consumer" : "guest";
+    const role = account?.canManageInventory || account?.accountType === "supplier"
+      ? "supplier"
+      : account?.canCreateRequest || account?.accountType === "technician"
+        ? "technician"
+        : account ? "consumer" : "guest";
     const data = account ? incoming.data : { ...incoming.data, privatePartId: undefined, requestId: undefined };
     const config = authConfig();
     const training = assistantTrainingFixturesEnabled();
@@ -93,6 +97,7 @@ export async function POST(request: Request) {
     const rewritten = (canConverseWithGemini || (marketplace && result.marketplace)) && external?.kind === "live" && external.converse
       ? await within(external.converse(data.message, guidance?.summary ?? result.summary, marketplaceDeadline, role, {
           ...(account?.displayName ? { name: account.displayName } : {}),
+          ...(role === "supplier" ? { supplierVerified: Boolean(account?.canManageInventory) } : {}),
           ...(data.history?.length ? { history: data.history } : {}),
           ...(offersForGemini?.length ? { offers: offersForGemini } : {}),
         }), marketplaceDeadline).catch(() => null)

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { experience } from "../auth/input";
 import { accountProfile, serverAuth, verifiedUser } from "../auth/server";
 import { localImportIntelligence } from "../catalogue/import-intelligence";
 import { getPrivatePartSummary, listPrivateParts } from "../database/private-catalogue";
@@ -23,8 +24,10 @@ export async function verifyAssistantAccount(expected: string, signal: AbortSign
   const readApproved = (deadline: AbortSignal) => reviewed ??= readReviewedContext(auth.supabaseOrigin, { training: false }, deadline);
   const rawName = profile.profile.display_name?.trim() ?? "";
   const displayName = rawName && !rawName.includes("@") ? rawName.split(/\s+/)[0] : undefined;
+  const accountType = experience(user.user_metadata?.account_experience);
   return {
     ...(displayName ? { displayName } : {}),
+    ...(accountType ? { accountType } : {}),
     canCreateRequest: technician,
     canManageInventory: supplier,
     async search(query, deadline) {

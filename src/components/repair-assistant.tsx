@@ -81,7 +81,6 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
   const scope = owner ?? "guest";
   const storageKey = "partlink.chat.tab.v1." + scope;
   const deviceHistoryKey = "partlink.chat.device.v1." + scope;
-  const [deviceHistory, setDeviceHistory] = useState(false);
   const attachmentRequest = useRef<AbortController | null>(null);
   const conversation = useRef<AssistantInput["conversation"]>(undefined);
   const marketplaceContext = useRef<AssistantInput["marketplaceContext"]>(undefined);
@@ -96,7 +95,6 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
     const frame = requestAnimationFrame(() => {
       try {
         const device = owner ? localStorage.getItem(deviceHistoryKey) : null;
-        setDeviceHistory(device !== null);
         const raw = device ?? sessionStorage.getItem(storageKey);
         if (raw && raw.length < 120_000) {
           const saved: SavedChat[] = JSON.parse(raw);
@@ -122,19 +120,10 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
     try {
       const saved = JSON.stringify(bounded);
       sessionStorage.setItem(storageKey, saved);
-      if (deviceHistory) localStorage.setItem(deviceHistoryKey, saved);
+      if (owner) localStorage.setItem(deviceHistoryKey, saved);
     } catch {
-      setDeviceHistory(false);
-      setError("Browser storage is unavailable. Keep this tab open to continue the conversation.");
+      /* History remains available for this page. */
     }
-  }
-
-  function changeHistoryPreference(enabled: boolean) {
-    try {
-      if (enabled) localStorage.setItem(deviceHistoryKey, JSON.stringify(history));
-      else localStorage.removeItem(deviceHistoryKey);
-      setDeviceHistory(enabled);
-    } catch { setError("The browser could not update your history preference."); }
   }
 
   function selectChat(chat: SavedChat) {
@@ -297,9 +286,6 @@ export function RepairAssistant({ owner, training, modelConsentAvailable, profil
       </details>
     </li>)}</ul>
     {!history.length && <p>No conversations yet.</p>}
-    {owner && <label className="chat-local-note"><input type="checkbox" checked={deviceHistory}
-      onChange={event => changeHistoryPreference(event.currentTarget.checked)} /> Save chats on this device</label>}
-    <p className="chat-local-note">{deviceHistory ? "Saved in this browser for this account. Chats do not sync." : "History stays in this browser tab."}</p>
   </>;
   return <div className="chat-workspace" data-history-open={desktop && drawer}>
     <header className="chat-header">

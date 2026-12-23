@@ -1,5 +1,5 @@
 import type { AuthField } from "../components/auth-form";
-import { experience, componentInterest } from "./input";
+import { experience } from "./input";
 import { experienceLabels } from "./workspace-identity";
 
 export function experienceField(value?: unknown): AuthField {
@@ -20,15 +20,6 @@ export function profileFields(
   return [
     { name: "display_name", label: "Display name", value: name ?? "", maxLength: 100, autoComplete: "name", help: "If you represent a supplier, you can use your business name." },
     experienceField(metadata.account_experience),
-    {
-      name: "component_interest", label: "Supplier component interest (optional)", required: false, supplierInterest: true,
-      value: componentInterest(metadata.component_interest) ?? "",
-      options: [
-        { value: "", label: "No preference" },
-        { value: "keyboard", label: "Keyboards" },
-        { value: "touchpad", label: "Touchpads" },
-      ],
-    },
     ...(tradingName !== undefined
       ? [{ name: "trading_name", label: "Business name", value: tradingName, maxLength: 160, autoComplete: "organization" }]
       : []),

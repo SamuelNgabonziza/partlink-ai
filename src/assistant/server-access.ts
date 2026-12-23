@@ -18,10 +18,18 @@ export async function verifyAssistantAccount(expected: string, signal: AbortSign
   if (!profile?.profile) return null;
   const technician = profile.roles.includes("technician");
   const supplier = profile.roles.includes("supplier") && Boolean(profile.supplierProfile);
+  // User's preferred name from profile display_name, falling back to a generic label.
+  const name = profile.profile.display_name?.trim() || "Friend";
+  // User's role experience (consumer / technician / supplier).
+  let role: AccountReads["role"] = "consumer";
+  if (profile.roles.includes("technician")) role = "technician";
+  else if (profile.roles.includes("supplier")) role = "supplier";
   const partCache = new Map<string, ReturnType<typeof getPrivatePartSummary>>();
   let reviewed: ReturnType<typeof readReviewedContext> | undefined;
   const readApproved = (deadline: AbortSignal) => reviewed ??= readReviewedContext(auth.supabaseOrigin, { training: false }, deadline);
   return {
+    name,
+    role,
     canCreateRequest: technician,
     async search(query, deadline) {
       const first = await listPrivateParts(auth.client, user.id, null, deadline);

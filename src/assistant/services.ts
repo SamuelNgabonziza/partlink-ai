@@ -16,6 +16,8 @@ import type { AssistantAction } from "./contracts.ts";
 type Reviewed = { catalogue: Catalogue; date: string };
 export type AccountReads = {
   canCreateRequest: boolean;
+  name: string;
+  role: "consumer" | "technician" | "supplier";
   search(query: string, signal: AbortSignal): Promise<PrivatePartSummary[]>;
   part(id: string, signal: AbortSignal): Promise<PrivatePartSummary | null>;
   requests(signal: AbortSignal): Promise<ComponentRequest[]>;

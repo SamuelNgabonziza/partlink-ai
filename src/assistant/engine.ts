@@ -6,6 +6,22 @@ import { compareOffers, discoverCatalogue, estimateRepair, explainCompatibility,
   nextActions, nextClarification, understandRepair } from "./services.ts";
 import type { AssistantSession } from "./services.ts";
 
+const greetingWords = new Set(["hey", "hi", "hello", "howdy", "greetings", "hiya"]);
+function isGreeting(text: string): boolean {
+  const trimmed = text.trim().toLowerCase().replace(/\s+/g, " ").trim();
+  if (!trimmed || trimmed.length > 48) return false;
+  const tokens = trimmed.split(" ");
+  if (tokens.length > 4) return false;
+  return tokens.some(token => greetingWords.has(token.replace(/[,!.?]*$/, "")));
+}
+
+function localTimeOfDay(now: Date): "morning" | "afternoon" | "evening" {
+  const hour = now.getHours();
+  if (hour < 12) return "morning";
+  if (hour < 18) return "afternoon";
+  return "evening";
+}
+
 const guidanceSchema = z.object({ emphasis: z.enum(["verify-id", "check-fit", "check-cost", "review-evidence"]) }).strict();
 type Emphasis = z.infer<typeof guidanceSchema>["emphasis"];
 // Callers supply a separately approved adapter. It sees only enums and numeric result counts.
@@ -71,6 +87,27 @@ export function createAssistantEngine({ adapter }: { adapter?: GuidanceAdapter }
     const result: AssistantResult = { mode: "local", label: headings[task], task, usedTools, intent,
       summary: "Add the model from the device label or a replacement identifier to begin.", actions: nextActions(scopeInput, scope) };
     if (task !== "understand") usedTools.push(task);
+
+    // If the message is a greeting with no explicit task and no device context,
+    // return a natural personalized greeting instead of the structured task flow.
+    if (!input.task && isGreeting(message) && !modelId && !partId && !privatePartId) {
+      const userName = scope.account?.name || "Friend";
+      const timeOfDay = localTimeOfDay(new Date());
+      const timeGreeting = timeOfDay === "morning" ? "Good morning" : timeOfDay === "afternoon" ? "Good afternoon" : "Good evening";
+      const roleGreeting = scope.account?.role === "technician"
+        ? "I can help with device identification and repair compatibility."
+        : scope.account?.role === "supplier"
+          ? "I can help with product sourcing and inventory questions."
+          : "I can help with device identification and sourcing.";
+      result.summary = `${timeGreeting}, ${userName}! ${roleGreeting} What are you working on today?`;
+      result.mode = "local";
+      result.task = "understand";
+      result.usedTools = ["understand"];
+      result.label = headings["understand"];
+      result.actions = nextActions(scopeInput, scope);
+      return assistantOutput.parse(result);
+    }
+
     switch (task) {
       case "understand":
         if (intent.category) result.summary = `The description suggests a ${intent.category} issue. Confirm the device and inspect the component before buying a replacement.`;
@@ -127,7 +164,6 @@ export function createAssistantEngine({ adapter }: { adapter?: GuidanceAdapter }
     if (result.compatibility?.evidence.length || result.alternatives?.rows.some(row => row.evidence.length)) choices.push("review-evidence");
     if (result.clarification?.question) choices.push("check-fit");
     if (result.estimate) choices.push("check-cost");
-    if (adapter.kind === "live" && choices.length < 2) return assistantOutput.parse(result);
     const timeout = AbortSignal.any([scope.signal, AbortSignal.timeout(1200)]);
     const outcome = await boundedGuidance(adapter, { task, choices, resultCount: result.discovery?.rows.length ?? result.identification?.models.length ?? 0 }, timeout);
     if (outcome.success && choices.includes(outcome.data.emphasis) && adapter.kind === "live") {

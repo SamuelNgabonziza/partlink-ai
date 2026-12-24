@@ -11,9 +11,13 @@ export async function ApplicationFrame({ children, label, chat = false }: { chil
   if (!session) return children;
   const record = await accountProfile(session.auth.client, session.user);
   const identity = workspaceIdentity(session.user, record?.profile?.display_name);
+  const experience = session.user.user_metadata?.account_experience;
+  const isSupplier = Boolean(record?.roles.includes("supplier") || experience === "supplier");
+  const isTechnician = !isSupplier && Boolean(record?.roles.includes("technician") || experience === "technician");
+  const role = isSupplier ? "supplier" : isTechnician ? "technician" : "consumer";
   return <div className="application-frame">
     <a href="#application-content" className="skip-link">Skip to content</a>
-    <ApplicationNavigation supplier={Boolean(record?.roles.includes("supplier") || session.user.user_metadata?.account_experience === "supplier")} />
+    <ApplicationNavigation supplier={isSupplier} role={role} />
     <div className="application-main">
       {!chat && <header className="application-topbar">
         <ApplicationLocation label={label} />
